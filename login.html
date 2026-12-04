@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08091b">
+  <meta name="description" content="Sign in to Dream Show Studio.">
+  <title>Sign in — Dream Show Studio</title>
+  <link rel="stylesheet" href="./login.css">
+</head>
+<body>
+  <main class="login-shell">
+    <a class="brand" href="/" aria-label="Dream Show Studio home"><span class="brand-icon">▶</span><span>Dream Show <b>Studio</b></span></a>
+    <section class="login-card" aria-labelledby="login-title">
+      <span class="eyebrow">WELCOME BACK</span>
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted">Continue to your creator workspace.</p>
+      <form id="login-form">
+        <label for="email">Email address</label>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        <button class="submit" type="submit">Continue <span aria-hidden="true">→</span></button>
+        <p id="notice" class="notice" role="status" aria-live="polite"></p>
+      </form>
+      <div class="divider"><span>ACCOUNT ACCESS</span></div>
+      <div class="info-card">
+        <span class="dot"></span>
+        <div><strong>Secure sign-in is not enabled yet.</strong><p>This form is a preview only. No credentials are sent, saved, or checked. Account authentication will be connected before member access is enabled.</p></div>
+      </div>
+      <a class="guest-link" href="/?mode=guest">Continue as guest <span aria-hidden="true">→</span></a>
+      <p class="guest-note">Explore the public homepage without creating an account. Guest activity is not saved.</p>
+      <a class="back-link" href="/">← Back to homepage</a>
+    </section>
+    <footer>Dream Show Studio · Version 0.2</footer>
+  </main>
+  <script src="./login.js"></script>
+</body>
+</html>
