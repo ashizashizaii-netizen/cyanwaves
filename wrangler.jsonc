@@ -2,6 +2,6 @@
   "name": "cyanwaves",
   "compatibility_date": "2026-12-04",
   "main": "src/worker.js",
-  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
+  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "previews": {}
 }
