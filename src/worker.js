@@ -10,13 +10,13 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
       }
-      return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+      return env.ASSETS.fetch(new Request(new URL("/", url), request));
     }
     if (url.pathname === "/login" || url.pathname === "/login/") {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
       }
-      return env.ASSETS.fetch(new Request(new URL("/login.html", url), request));
+      return env.ASSETS.fetch(new Request(new URL("/login", url), request));
     }
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") {
