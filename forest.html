@@ -242,7 +242,7 @@ function attachCombatRig(imported){
   const nodes=[...(imported.transformNodes||[]),...(imported.meshes||[])];
   const find=kind=>nodes.find(n=>{
     const k=swordBoneName(n);
-    if(kind==='rightHand')return /(?:righthand|handright|handr)(?:$|\\d)/.test(k);
+    if(kind==='rightHand')return /(?:righthand|handright|handr)(?:$|\d)/.test(k);
     if(kind==='rightUpper')return /(?:rightupperarm|upperarmright|upperarmr|rightshoulder)/.test(k);
     if(kind==='rightLower')return /(?:rightlowerarm|lowerarmright|lowerarmr|rightforearm|forearmr)/.test(k);
     if(kind==='leftUpper')return /(?:leftupperarm|upperarmleft|upperarml|leftshoulder)/.test(k);
@@ -259,7 +259,7 @@ function attachCombatRig(imported){
   else{
     // glTF skeletons sometimes expose joints as Bones rather than nodes.
     const bones=(imported.skeletons||[]).flatMap(sk=>sk.bones||[]);
-    const bone=bones.find(b=>/(righthand|handright|handr)(?:$|\\d)/.test(swordBoneName(b)));
+    const bone=bones.find(b=>/(righthand|handright|handr)(?:$|\d)/.test(swordBoneName(b)));
     const mesh=imported.meshes.find(m=>m.skeleton);
     const linked=bone&&typeof bone.getTransformNode==='function'?bone.getTransformNode():null;
     heroHandTarget=linked?{node:linked}:bone&&mesh?{bone,mesh}:null;
