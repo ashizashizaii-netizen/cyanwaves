@@ -12,6 +12,7 @@
   <main class="login-shell">
     <a class="brand" href="/" aria-label="Dream Show Studio home"><span class="brand-icon">▶</span><span>Dream Show <b>Studio</b></span></a>
     <section class="login-card" aria-labelledby="login-title">
+      <div id="signin-view">
       <span class="eyebrow">WELCOME BACK</span>
       <h1 id="login-title">Sign in</h1>
       <p class="muted">Continue to your creator workspace.</p>
@@ -28,9 +29,23 @@
         <span class="dot"></span>
         <div><strong>Secure sign-in is not enabled yet.</strong><p>This form is a preview only. No credentials are sent, saved, or checked. Account authentication will be connected before member access is enabled.</p></div>
       </div>
-      <a class="guest-link" href="/?mode=guest">Continue as guest <span aria-hidden="true">→</span></a>
+      <a class="guest-link" id="guest-link" href="#guest">Continue as guest <span aria-hidden="true">→</span></a>
       <p class="guest-note">Explore the public homepage without creating an account. Guest activity is not saved.</p>
-      <a class="back-link" href="/">← Back to homepage</a>
+      <a class="back-link" href="/home">← Back to homepage</a>
+      </div>
+      <div id="guest-view" hidden>
+        <span class="eyebrow">GUEST ACCESS</span>
+        <h1 id="guest-title">Continue as guest</h1>
+        <p class="muted">Enter your name to continue to the homepage. No account or password needed.</p>
+        <form id="guest-form">
+          <label for="guest-name">Your name</label>
+          <input id="guest-name" name="guestName" type="text" autocomplete="nickname" maxlength="40" placeholder="Enter your name" required>
+          <button class="submit" type="submit">Continue <span aria-hidden="true">→</span></button>
+          <p id="guest-notice" class="notice" role="status" aria-live="polite"></p>
+        </form>
+        <p class="guest-note">Guest access is temporary. Your name is stored only in this browser tab, not in a website account.</p>
+        <a class="back-link" href="/login">← Back to sign in</a>
+      </div>
     </section>
     <footer>Dream Show Studio · Version 0.2</footer>
   </main>
