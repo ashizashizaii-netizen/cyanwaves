@@ -1,54 +1,95 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#08091b">
-  <meta name="description" content="Sign in to Dream Show Studio.">
-  <title>Sign in — Dream Show Studio</title>
-  <link rel="stylesheet" href="./login.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Enter your creative world at Dream Studio.">
+<title>Dream Studio — Sign in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;font-family:Inter,Arial,sans-serif;background:#000;color:#fff}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#000}
+[hidden]{display:none!important}button,input{font:inherit}button{cursor:pointer}
+.scene{isolation:isolate;position:relative;overflow:hidden;width:min(100%,864px);min-height:720px;height:100svh;margin:auto;background:radial-gradient(ellipse at 50% 65%,#080808 0,#000 53%)}
+.metal{position:absolute;z-index:-1;pointer-events:none;width:100%;height:100%;inset:0}
+.spark{position:absolute;top:11.3%;left:46.1%;width:8%;height:5%;filter:drop-shadow(0 0 10px #fff9)}
+.wordmark{position:absolute;z-index:3;top:16.55%;left:3%;right:3%;text-align:center}
+.wordmark h1{font-family:'Cormorant Garamond',Bodoni MT,Georgia,serif;font-style:italic;font-size:clamp(45px,12.7vw,111px);font-weight:500;letter-spacing:-.035em;line-height:1;margin:0;text-shadow:0 0 2px #eee9;white-space:nowrap}
+.wordmark .swoosh{width:37%;height:2.8rem;display:block;margin:.05rem auto 0;overflow:visible}
+.wordmark p{font-size:clamp(10px,2.38vw,21px);letter-spacing:.32em;font-weight:400;margin:1.5rem 0 0;white-space:nowrap;color:#e2e2e2}
+.halo{position:absolute;z-index:0;pointer-events:none;left:10%;width:80%;height:46%;top:35.5%;border-radius:50%;border:2px solid rgba(255,255,255,.68);box-shadow:0 -2px 11px #fff7,0 2px 17px #fffb,0 0 38px #fff6,inset 0 0 26px #fff2;filter:blur(.25px)}
+.halo:after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 65px 7px #fff2}
+.auth-card{position:absolute;z-index:2;left:5.5%;right:5.5%;top:43.0%;height:33.0%;border:1.6px solid rgba(240,240,240,.78);border-radius:clamp(25px,6.4vw,56px);background:linear-gradient(155deg,rgba(44,44,44,.50),rgba(5,5,5,.97) 51%,rgba(56,56,56,.53));box-shadow:0 0 30px #fff1,inset 0 0 22px #fff1;backdrop-filter:blur(13px)}
+.choice-stack{position:absolute;inset:21% 6.7% 19.5%;display:flex;flex-direction:column;justify-content:space-between}
+.auth-choice{width:100%;height:42%;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:5.6%;font-size:clamp(16px,3.35vw,29px);font-weight:700;white-space:nowrap;letter-spacing:-.025em;transition:filter .15s,transform .15s}
+.auth-choice:active{transform:scale(.99)}.auth-choice:focus-visible,.name-input:focus-visible,.name-submit:focus-visible,.back-button:focus-visible{outline:3px solid #fff;outline-offset:4px}
+.google{background:#fff;color:#050505;border:2px solid #f8f8f8}
+.guest{background:transparent;border:2px solid #f4f4f4;color:#fff}
+.google-mark{font-family:Arial,sans-serif;font-size:1.55em;line-height:1;font-weight:700;letter-spacing:-.08em}
+.guest-mark{display:block;width:1.7em;height:1.7em;stroke:currentColor;fill:none;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round}
+.choice-separator{height:50%;width:1px;background:currentColor;opacity:.46;margin-right:.3em;flex:none}
+.guest-form{position:absolute;inset:8% 10%;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:7%}
+.guest-form h2{text-align:center;margin:0;font-family:Georgia,serif;font-weight:400;font-size:clamp(22px,4.6vw,40px)}
+.guest-form label{font-size:clamp(12px,2vw,17px);color:#ddd;text-align:center}
+.name-input{width:100%;border:1px solid #d8d8d8;border-radius:999px;background:#111;color:#fff;padding:1em 1.3em;font-size:clamp(14px,2.7vw,24px);text-align:center;min-height:46px}
+.name-submit{min-height:44px;width:100%;background:#fff;color:#000;border:0;border-radius:999px;font-weight:700;font-size:clamp(14px,2.6vw,23px);padding:.72em}
+.back-button{color:#ddd;border:0;background:transparent;align-self:center;padding:5px;font-size:clamp(12px,1.9vw,16px)}
+.notification{position:absolute;z-index:5;bottom:12%;left:9%;right:9%;border:1px solid #888;border-radius:14px;padding:12px;background:#202020;color:#fff;text-align:center;font-size:13px;line-height:1.5}
+@media(max-width:450px){.wordmark{top:18%}.wordmark h1{font-size:clamp(39px,11.4vw,53px)}.wordmark p{margin:.45rem 0 0;font-size:clamp(8px,2.36vw,11px);letter-spacing:.25em}.wordmark .swoosh{height:1.4rem}.spark{top:12.3%}.auth-card{top:42%;height:34%}.auth-choice{gap:4%;font-size:clamp(13px,4.2vw,18px)}.choice-separator{margin-right:0}.halo{top:36%}.guest-form{gap:5%}}
+@media(max-height:740px){.scene{min-height:620px}.auth-card{top:42%;height:35%}.wordmark{top:17%}}
+</style>
 </head>
 <body>
-  <main class="login-shell">
-    <a class="brand" href="/" aria-label="Dream Show Studio home"><span class="brand-icon">▶</span><span>Dream Show <b>Studio</b></span></a>
-    <section class="login-card" aria-labelledby="login-title">
-      <div id="signin-view">
-      <span class="eyebrow">WELCOME BACK</span>
-      <h1 id="login-title">Sign in</h1>
-      <p class="muted">Continue to your creator workspace.</p>
-      <form id="login-form">
-        <label for="email">Email address</label>
-        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
-        <button class="submit" type="submit">Continue <span aria-hidden="true">→</span></button>
-        <p id="notice" class="notice" role="status" aria-live="polite"></p>
-      </form>
-      <div class="divider"><span>ACCOUNT ACCESS</span></div>
-      <div class="info-card">
-        <span class="dot"></span>
-        <div><strong>Secure sign-in is not enabled yet.</strong><p>This form is a preview only. No credentials are sent, saved, or checked. Account authentication will be connected before member access is enabled.</p></div>
-      </div>
-      <a class="guest-link" id="guest-link" href="#guest">Continue as guest <span aria-hidden="true">→</span></a>
-      <p class="guest-note">Explore the public homepage without creating an account. Guest activity is not saved.</p>
-      <a class="back-link" href="/home">← Back to homepage</a>
-      </div>
-      <div id="guest-view" hidden>
-        <span class="eyebrow">GUEST ACCESS</span>
-        <h1 id="guest-title">Continue as guest</h1>
-        <p class="muted">Enter your name to continue to the homepage. No account or password needed.</p>
-        <form id="guest-form">
-          <label for="guest-name">Your name</label>
-          <input id="guest-name" name="guestName" type="text" autocomplete="nickname" maxlength="40" placeholder="Enter your name" required>
-          <button class="submit" type="submit">Continue <span aria-hidden="true">→</span></button>
-          <p id="guest-notice" class="notice" role="status" aria-live="polite"></p>
-        </form>
-        <p class="guest-note">Guest access is temporary. Your name is stored only in this browser tab, not in a website account.</p>
-        <a class="back-link" href="/login">← Back to sign in</a>
-      </div>
-    </section>
-    <footer>Dream Show Studio · Version 0.2</footer>
-  </main>
-  <script src="./login.js"></script>
+<main class="scene">
+<svg class="metal" viewBox="0 0 864 1536" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="top-sheet" x1="0" y1=".8" x2=".93" y2="0"><stop offset="0" stop-color="#010101"/><stop offset=".28" stop-color="#373737"/><stop offset=".48" stop-color="#efefef"/><stop offset=".57" stop-color="#777"/><stop offset=".68" stop-color="#151515"/><stop offset="1" stop-color="#000"/></linearGradient>
+<linearGradient id="top-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#202020"/><stop offset=".33" stop-color="#fafafa"/><stop offset=".5" stop-color="#555"/><stop offset=".85" stop-color="#050505"/></linearGradient>
+<linearGradient id="bottom-sheet" x1=".15" y1="1" x2=".9" y2=".1"><stop offset="0" stop-color="#090909"/><stop offset=".35" stop-color="#393939"/><stop offset=".56" stop-color="#ededed"/><stop offset=".7" stop-color="#666"/><stop offset="1" stop-color="#070707"/></linearGradient>
+</defs>
+<path d="M-50 -25 H520 C 385 50 260 131 134 194 C 48 237 -12 283 -60 352Z" fill="url(#top-sheet)"/>
+<path d="M-60 338 C 90 150 245 92 407 18 L 660 -70 C 420 101 264 140 112 201Z" fill="url(#top-edge)" opacity=".90"/>
+<path d="M50 1550 C 200 1520 420 1470 560 1440 C 680 1410 760 1388 930 1370 L 910 1550Z" fill="url(#bottom-sheet)"/>
+<path d="M195 1538 C 442 1495 653 1460 868 1398 L 905 1537Z" fill="url(#top-edge)" opacity=".47"/>
+</svg>
+<svg class="spark" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0C56 40 61 44 100 50C61 56 56 60 50 100C44 60 39 56 0 50C39 44 44 40 50 0Z" fill="#fff"/></svg>
+<header class="wordmark">
+<h1>Dream Studio</h1>
+<svg class="swoosh" viewBox="0 0 310 48" preserveAspectRatio="none" aria-hidden="true"><path d="M7 28 C 89 5 115 26 180 27 C 237 34 264 37 305 16 C 272 45 241 44 177 35 C 111 22 80 13 7 28Z" fill="#fff" opacity=".96"/></svg>
+<p>ENTER YOUR CREATIVE WORLD</p>
+</header>
+<div class="halo" aria-hidden="true"></div>
+<section class="auth-card" aria-label="Dream Studio account access">
+<div class="choice-stack" id="choice-view">
+<button class="auth-choice google" type="button" id="google-button"><span class="google-mark" aria-hidden="true">G</span><span class="choice-separator" aria-hidden="true"></span><span>Continue with Google</span></button>
+<button class="auth-choice guest" type="button" id="guest-button"><svg class="guest-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="5"/><path d="M5 29v-3c0-7 5-10 11-10s11 3 11 10v3"/></svg><span class="choice-separator" aria-hidden="true"></span><span>Continue as Guest</span></button>
+</div>
+<form class="guest-form" id="guest-form" hidden>
+<h2>What's your name?</h2>
+<label for="guest-name">Enter your name to continue</label>
+<input class="name-input" id="guest-name" name="guestName" type="text" maxlength="40" autocomplete="nickname" placeholder="Your name" required>
+<button class="name-submit" type="submit">Continue</button>
+<button class="back-button" type="button" id="back-button">← Back</button>
+</form>
+</section>
+<p class="notification" role="status" aria-live="polite" id="notification" hidden></p>
+</main>
+<script>
+const choiceView=document.getElementById('choice-view');
+const guestForm=document.getElementById('guest-form');
+const guestName=document.getElementById('guest-name');
+const notification=document.getElementById('notification');
+function showGuest(show){choiceView.hidden=show;guestForm.hidden=!show;notification.hidden=true;if(show)guestName.focus();}
+function syncView(){showGuest(location.hash==='#guest');}
+document.getElementById('guest-button').addEventListener('click',()=>{location.hash='guest';syncView();});
+document.getElementById('back-button').addEventListener('click',()=>{history.replaceState(null,'',location.pathname+location.search);syncView();});
+window.addEventListener('hashchange',syncView);
+syncView();
+document.getElementById('google-button').addEventListener('click',()=>{notification.textContent='Google sign-in is not available yet. Secure Google authentication must be connected first.';notification.hidden=false;});
+guestForm.addEventListener('submit',event=>{event.preventDefault();const name=guestName.value.replace(/\s+/g,' ').trim();if(!name){guestName.focus();return;}try{sessionStorage.setItem('dreamshow.guestName',name);}catch{notification.textContent='Please allow browser session storage to continue as a guest.';notification.hidden=false;return;}location.assign('/home');});
+</script>
 </body>
 </html>
