@@ -110,6 +110,30 @@ export default {
         return new Response("3D character asset fetch failed", { status: 502, headers: { "Cache-Control": "no-store" } });
       }
     }
+    // Same-origin proxy for the one-handed Viking sword model (CC BY 4.0).
+    // Keeps the GLB load working even when the source CDN blocks browser CORS.
+    if (url.pathname === "/api/forest-sword.glb") {
+      if (!["GET", "HEAD"].includes(request.method))
+        return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
+      try {
+        const source="https://vinish-models.pages.dev/swords/viking-sword.glb";
+        const upstream=await fetch(source,{cf:{cacheEverything:true,cacheTtl:86400}});
+        const contentType=upstream.headers.get("Content-Type")||"";
+        if(!upstream.ok || /text\/html|application\/json/i.test(contentType))
+          return new Response("Sword model unavailable",{status:502,headers:{"Cache-Control":"no-store"}});
+        const headers=new Headers({
+          "Content-Type":"model/gltf-binary",
+          "Cache-Control":"public, max-age=86400",
+          "X-Content-Type-Options":"nosniff"
+        });
+        const size=upstream.headers.get("Content-Length");
+        if(size)headers.set("Content-Length",size);
+        return new Response(request.method==="HEAD"?null:upstream.body,{status:200,headers});
+      }catch(err){
+        console.error("Forest sword model fetch error",String(err));
+        return new Response("Sword model fetch failed",{status:502,headers:{"Cache-Control":"no-store"}});
+      }
+    }
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET" } });
       return apiJson({ status: "ok", service: "dream-show-studio", authentication: "not-configured", database: "not-configured", channelAnalysis: env.YOUTUBE_API_KEY ? "configured" : "awaiting-api-key" });
