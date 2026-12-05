@@ -84,6 +84,32 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
       return env.ASSETS.fetch(new Request(new URL("/login", url), request));
     }
+    // Same-origin proxy for the licensed 3D explorer. Third-party CDNs
+    // may not permit direct cross-origin WebGL/GLB loads in mobile browsers.
+    // This avoids a CORS dependency without changing the model's licence.
+    if (url.pathname === "/api/forest-character.glb") {
+      if (!["GET", "HEAD"].includes(request.method))
+        return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+      const source = "https://vinish-models.pages.dev/casual-people/man-with-backpack.glb";
+      try {
+        const upstream = await fetch(source, { cf: { cacheEverything: true, cacheTtl: 86400 } });
+        const type = upstream.headers.get("Content-Type") || "";
+        if (!upstream.ok || /text\/html|application\/json/i.test(type)) {
+          return new Response("3D character asset unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
+        }
+        const headers = new Headers({
+          "Content-Type": "model/gltf-binary",
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff"
+        });
+        const size = upstream.headers.get("Content-Length");
+        if (size) headers.set("Content-Length", size);
+        return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
+      } catch (error) {
+        console.error("Forest GLB fetch failed", String(error));
+        return new Response("3D character asset fetch failed", { status: 502, headers: { "Cache-Control": "no-store" } });
+      }
+    }
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET" } });
       return apiJson({ status: "ok", service: "dream-show-studio", authentication: "not-configured", database: "not-configured", channelAnalysis: env.YOUTUBE_API_KEY ? "configured" : "awaiting-api-key" });
