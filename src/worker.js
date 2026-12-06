@@ -42,9 +42,9 @@ export class LeaderboardStore extends DurableObject {
       this.sql.exec("INSERT OR IGNORE INTO social_rank_links(public_id,token) VALUES(?,?)",id,data.token);
     }else if(data.op!=="read")return boardJson({error:"Invalid operation"},400);
     const p=this.sql.exec("SELECT p.token,p.points,p.kills,p.created_ms FROM social_rank_links l JOIN players p ON p.token=l.token WHERE l.public_id=?",id).toArray()[0];
-    if(!p)return boardJson({gameStats:{linked:false,points:null,rank:null}});
+    if(!p)return boardJson({gameStats:{linked:false,points:null,kills:null,rank:null}});
     const rank=this.sql.exec("SELECT 1+COUNT(*) AS rank FROM players WHERE points>? OR (points=? AND kills>?) OR (points=? AND kills=? AND created_ms<?) OR (points=? AND kills=? AND created_ms=? AND token<?)",p.points,p.points,p.kills,p.points,p.kills,p.created_ms,p.points,p.kills,p.created_ms,p.token).one().rank;
-    return boardJson({gameStats:{linked:true,points:p.points,rank:p.points?rank:null}});
+    return boardJson({gameStats:{linked:true,points:p.points,kills:p.kills,rank:p.points?rank:null}});
    }
    if(path==="/public-chat"){
     const sql=this.sql,now=Date.now();
@@ -383,7 +383,7 @@ async function publicChat(request,env,url){
  if(response.ok&&["social-card","social-react","social-me"].includes(op)){
   const out=await response.json();
   const id=out.profile?.id||(op==="social-me"?ownId:null);
-  let gameStats={linked:false,points:null,rank:null};
+  let gameStats={linked:false,points:null,kills:null,rank:null};
   if(id){try{const res=await ranking.fetch("https://internal/internal/social-ranking",{method:"POST",body:JSON.stringify({op:"read",publicId:id})});if(res.ok)gameStats=(await res.json()).gameStats;else gameStats={...gameStats,unavailable:true};}catch{gameStats={...gameStats,unavailable:true};}}
   result=boardJson({...out,gameStats});
  }
