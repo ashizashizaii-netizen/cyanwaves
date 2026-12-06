@@ -616,8 +616,15 @@ function syncHeroAnimation(speed,fast,attacking,dt){
   // The measured speed is AFTER tree/animal collision, so the feet slow down
   // when the hero is blocked, rather than looping at full pace in place.
   const moving=speed>.24&&!pickupTarget&&!attacking;
-  const useRun=moving&&fast&&speed>PLAYER_GAIT.walk.speed*1.10;
+  // RUN mode is selected by the run button / Shift while the joystick or WASD moves.
+  // Do not wait for acceleration to cross a speed threshold: that caused Walk
+  // to remain active during the start of a sprint or on analog joystick input.
+  const useRun=moving&&fast;
   const desired=moving?(useRun?'run':'walk'):'idle';
+  // Ensure the requested animation is actually playing, even after a group
+  // was stopped externally or the character model finished loading.
+  const active=heroAnimations.find(g=>g.name.toLowerCase()===desired);
+  if(active&&!active.isPlaying&&desired===heroMotion)heroMotion='';
   if(desired!==heroMotion){
     heroMotion=desired;
     playAssetAnimation(heroAnimations,desired);
