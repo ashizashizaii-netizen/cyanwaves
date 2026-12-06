@@ -116,7 +116,7 @@ body{color:#f7f3ff;background:radial-gradient(ellipse at 50% -18%,#382050 0,#141
  </section>
  <p class="lb-note">Deer +35 · Bear +70 · Tiger +110 · Lion +160. Ranking counts all earned kill points, even if you spend points continuing. Guest rankings belong to this browser; Google account sync is not enabled.</p>
 </main>
-<nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/leaderboard" class="active" aria-current="page"><span aria-hidden="true">♛</span>Leaderboard</a><a href="#profile" id="profile"><span aria-hidden="true">♙</span>Profile</a></nav>
+<nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/leaderboard" class="active" aria-current="page"><span aria-hidden="true">♛</span>Leaderboard</a><a href="/profile"><span aria-hidden="true">♙</span>Profile</a></nav>
 <script>
 const $=id=>document.getElementById(id);
 const nf=new Intl.NumberFormat('en-IN');
@@ -191,7 +191,7 @@ async function join(name,silent=false){
 }
 $('nameForm').addEventListener('submit',async e=>{e.preventDefault();const name=$('playerName').value.trim();if(!name)return;await join(name)});
 $('refresh').addEventListener('click',refreshBoard);
-$('profile').addEventListener('click',e=>{e.preventDefault();showMessage('Full profile settings are not available yet. You can change your player name here.')});
+
 if(initialName)join(initialName,true);
 refreshBoard();setInterval(()=>{if(!document.hidden)refreshBoard()},30000);
 </script>
