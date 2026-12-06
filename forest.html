@@ -1100,7 +1100,7 @@ function updateAnimalAttack(e,dt,dist){
    e.lastAnimation=null;
  }
 }
-const enemies=[],drops=[];const animalTypes=[{name:'Deer',color:'#aa8753',hp:35,damage:5,score:35},{name:'Bear',color:'#654533',hp:65,damage:10,score:70},{name:'Tiger',color:'#d88930',hp:175,damage:15,score:110},{name:'Lion',color:'#c6a05a',hp:245,damage:20,score:160}];const animalMats=animalTypes.map(a=>mat(a.name,a.color));// Spaced encounters follow the actual winding trail on the 750-unit world.
+const enemies=[],drops=[];const animalTypes=[{name:'Deer',color:'#aa8753',hp:35,damage:5,score:35},{name:'Bear',color:'#654533',hp:65,damage:10,score:70},{name:'Tiger',color:'#d88930',hp:175,damage:15,score:110},{name:'Lion',color:'#c6a05a',hp:235,damage:20,score:160}];const animalMats=animalTypes.map(a=>mat(a.name,a.color));// Spaced encounters follow the actual winding trail on the 750-unit world.
 // Each new zone is more dangerous, but the first 20 units stay safe.
 const encounterZByZone=[
  [-83,-54,-25,4,33,55],
