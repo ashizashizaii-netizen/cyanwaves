@@ -768,8 +768,8 @@ function playAssetAnimation(groups,name){
   const chosen=candidates.map(word=>groups.find(g=>g.name.toLowerCase()===word)||groups.find(g=>g.name.toLowerCase().includes(word))).find(Boolean)||groups.find(g=>/idle|walk|run/i.test(g.name))||groups[0];
   if(!chosen)return;
   for(const g of groups)if(g!==chosen&&g.isPlaying)g.stop();
-  if(!chosen.isPlaying)chosen.start(name!=='attack');
-  chosen.speedRatio=name==='run'?1.35:name==='walk'?.9:1;
+  if(!chosen.isPlaying){chosen.start(name!=='attack');chosen.weight=1}
+  chosen.speedRatio=name==='run'?1.25:name==='walk'?.95:name==='attack'?1.05:1;
 }
 async function prepareAnimals(){await Promise.all([0,1,2,3].map(async type=>{try{const url=animalAssets[type];const container=await BABYLON.SceneLoader.LoadAssetContainerAsync('',''+url,scene);animalTemplates.set(type,container);animalAssetStatus[type]='ready'}catch(err){animalAssetStatus[type]='fallback';console.warn('GLB animal fallback',type,err)}}))}
 function attachAnimalAsset(e){const container=animalTemplates.get(e.type);if(!container||e.importedModel)return;try{const instance=container.instantiateModelsToScene(n=>'forest-'+e.type+'-'+n,false,{doNotInstantiate:true});const root=new BABYLON.TransformNode('animal-visual',scene);root.parent=e.node;for(const node of instance.rootNodes){node.parent=root}const bounds=root.getChildMeshes().filter(m=>m.getTotalVertices()>0);if(!bounds.length){root.dispose();instance.animationGroups.forEach(g=>g.dispose());return}let min=new BABYLON.Vector3(Infinity,Infinity,Infinity),max=new BABYLON.Vector3(-Infinity,-Infinity,-Infinity);root.computeWorldMatrix(true);for(const mesh of bounds){mesh.computeWorldMatrix(true);const box=mesh.getBoundingInfo().boundingBox;min=BABYLON.Vector3.Minimize(min,box.minimumWorld);max=BABYLON.Vector3.Maximize(max,box.maximumWorld)}const height=Math.max(.01,max.y-min.y);root.scaling.scaleInPlace((e.type===0?1.75:2.0)/height);root.position.y=-min.y*((e.type===0?1.75:2.0)/height);e.node.getChildMeshes().forEach(m=>{if(!m.isDescendantOf(root))m.setEnabled(false)});e.importedModel=root;e.visualRestY=root.position.y;e.importedAnimation=instance.animationGroups;e.lastAnimation=null;playAssetAnimation(instance.animationGroups,'idle')}catch(err){console.warn('GLB animal attachment failed',err)}}
@@ -783,26 +783,38 @@ const animalAttackTiming=[
  {duration:.92,hit:.54,reach:2.20}  // lion: lunge and claw
 ];
 function animalAttackPose(e,dt){
+ // Layer small, type-specific secondary motion over native GLB clips.
+ // All offsets are absolute targets, never accumulated frame-to-frame.
  const visual=e.importedModel;
  if(!visual)return;
  const timing=animalAttackTiming[e.type],elapsed=e.attackElapsed||0;
  const p=e.attackActive?Math.min(1,elapsed/timing.duration):0;
- const wave=e.attackActive?Math.sin(Math.PI*p):0;
+ const windup=e.attackActive?Math.min(1,p/.30):0;
+ const strike=e.attackActive?Math.max(0,Math.min(1,(p-.30)/.35)):0;
+ const recover=e.attackActive?Math.max(0,Math.min(1,(p-.65)/.35)):0;
+ const wave=e.attackActive?Math.sin(Math.PI*Math.max(0,Math.min(1,(p-.12)/.88))):0;
  // Preserve the model's original ground alignment.
  const restY=e.visualRestY??visual.position.y;
  const thrust=e.type===1?.24:e.type===0?.16:.37;
  const lean=e.type===1?-.20:e.type===0?.18:-.16;
- const targetZ=wave*thrust;
+ const targetZ=wave*thrust*(.55+.45*strike);
  const targetX=e.type===1?Math.sin(p*Math.PI*2)*wave*.11:0;
+ const moving=Math.min(1,(e.speed||0)/5);
+ const phase=e.phase||0;
+ const gait=Math.sin(phase*2)*moving;
+ const breath=Math.sin((e.breathPhase||0)*1.8)*.012;
+ const bob=Math.abs(gait)*(.025+(e.type===1?.015:.025));
+ const sway=Math.sin(phase)*moving*(e.type===1?.014:.026);
+ const anticipation=e.attackActive?(-.09*windup*(1-strike)+.03*recover):0;
  const smooth=Math.min(1,dt*18);
  visual.position.z=BABYLON.Scalar.Lerp(visual.position.z,targetZ,smooth);
- visual.position.y=BABYLON.Scalar.Lerp(visual.position.y,restY+(e.type>=2?.19:0)*wave,smooth);
- visual.rotation.x=BABYLON.Scalar.Lerp(visual.rotation.x,lean*wave,smooth);
- visual.rotation.z=BABYLON.Scalar.Lerp(visual.rotation.z,targetX,smooth);
+ visual.position.y=BABYLON.Scalar.Lerp(visual.position.y,restY+(e.type>=2?.19:0)*wave+bob+breath,smooth);
+ visual.rotation.x=BABYLON.Scalar.Lerp(visual.rotation.x,lean*wave+anticipation+gait*.018,smooth);
+ visual.rotation.z=BABYLON.Scalar.Lerp(visual.rotation.z,targetX+sway,smooth);
 }
 function beginAnimalAttack(e){
  const timing=animalAttackTiming[e.type];
- e.attackActive=true;e.attackElapsed=0;e.attackHit=false;
+ e.attackActive=true;e.attackElapsed=0;e.attackHit=false;e.speed=0;
  e.attack=timing.duration+.65;
  if(e.importedAnimation){
    const clips=e.importedAnimation;
@@ -1013,14 +1025,16 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
  }
  if(e.attackActive){speed=0;mode='attack'}
  updateAnimalAttack(e,dt,dist);
- if(e.importedModel&&!e.attackActive)animalAttackPose(e,dt);
  e.speed=BABYLON.Scalar.Lerp(e.speed,speed,Math.min(1,dt*4));
  const nx=e.node.position.x+Math.sin(e.dir)*e.speed*dt,nz=e.node.position.z+Math.cos(e.dir)*e.speed*dt;
  e.node.position.x=Math.max(-117,Math.min(117,nx));e.node.position.z=Math.max(-117,Math.min(117,nz));
  e.node.position.y=terrainHeight(e.node.position.x,e.node.position.z);
- e.node.rotation.y=BABYLON.Scalar.LerpAngle?BABYLON.Scalar.LerpAngle(e.node.rotation.y,e.dir,Math.min(1,dt*6)):e.dir;
+ const turn=Math.atan2(Math.sin(e.dir-e.node.rotation.y),Math.cos(e.dir-e.node.rotation.y));
+ e.node.rotation.y+=turn*Math.min(1,dt*(mode==='run'?7:4));
  e.phase+=dt*(mode==='run'?11:mode==='walk'?5:2);
- e.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(e.phase+(i%2===Math.floor(i/2)?0:Math.PI))*(mode==='run'?.65:mode==='walk'?.32:0));
+ e.breathPhase=(e.breathPhase||e.phase*.17)+dt;
+ if(e.importedModel)animalAttackPose(e,dt);
+ e.legs.forEach((leg,i)=>{const target=Math.sin(e.phase+(i%2===Math.floor(i/2)?0:Math.PI))*(mode==='run'?.65:mode==='walk'?.32:0);leg.rotation.x=BABYLON.Scalar.Lerp(leg.rotation.x,target,Math.min(1,dt*12))});
  if(e.importedAnimation&&mode!==e.lastAnimation&&!e.attackActive){playAssetAnimation(e.importedAnimation,mode==='attack'?'attack':mode==='idle'?'idle':mode==='run'?'run':'walk');e.lastAnimation=mode}
 }
 resolveAnimalCrowding();for(const e of enemies)e.node.position.y=terrainHeight(e.node.position.x,e.node.position.z);resolveForestCollision(player.position,.46);player.position.y=terrainHeight(player.position.x,player.position.z);for(let i=orangeParticles.length-1;i>=0;i--){const p=orangeParticles[i];p.life-=dt;p.velocity.y-=dt*9;p.mesh.position.addInPlace(p.velocity.scale(dt));p.mesh.scaling.scaleInPlace(Math.max(.6,1-dt*2));if(p.life<=0){p.mesh.dispose();orangeParticles.splice(i,1)}}}const aimedAt=getAimedAnimal();$('aimCrosshair').classList.toggle('ready',!!aimedAt&&BABYLON.Vector3.Distance(player.position,aimedAt.node.position)<=swordReach(aimedAt));scene.render()});(scene.onAfterAnimationsObservable||scene.onBeforeRenderObservable).add(()=>animateSwordBones(performance.now()));
