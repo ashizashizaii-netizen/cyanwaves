@@ -707,7 +707,7 @@ for(let i=0;i<(mobileForest?18:27);i++){
 // Movement and target selection use custom proximity checks; no hover picking.
 scene.skipPointerMovePicking=true;
 // CC0 animated assets: https://gobkit.com/api/free (verified manifest).
-const animalAssets=['https://gobkit.com/freebies/animal006/Doe.glb','./assets/grizzly-bear.glb','https://gobkit.com/freebies/animal008/Tiger.glb','https://gobkit.com/freebies/animal006/Lion.glb']; // Bear asset must be uploaded to assets/grizzly-bear.glb; fallback remains until then.
+const animalAssets=['https://gobkit.com/freebies/animal006/Doe.glb','https://raw.githubusercontent.com/ashizaii7-beep/Cyan-Waves/main/assets/grizzly-bear.glb','https://gobkit.com/freebies/animal008/Tiger.glb','https://gobkit.com/freebies/animal006/Lion.glb']; // Bear asset is loaded from the separate public asset repository; procedural fallback remains on load failure.
 const animalTemplates=new Map(),animalAssetStatus={};
 function playAssetAnimation(groups,name){
   if(!groups?.length)return;
