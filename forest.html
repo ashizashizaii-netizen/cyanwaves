@@ -411,7 +411,37 @@ async function prepareHero(){
     const animations=imported.animationGroups||[];
     const clip=type=>animations.find(g=>g.name.toLowerCase()===type)||
       animations.find(g=>g.name.toLowerCase().startsWith(type));
+    
+// Walking enhancement v30: reproduce the walk-only rotation amplification from
+// man-with-backpack-walk-enhanced.glb at runtime, keeping Idle and Run untouched.
+function enhanceBackpackWalk(group){
+  const gains={Hips:1.05,Spine:1.13,Chest:1.16,Neck:.96,Head:.94,
+    UpperArm_L:1.20,UpperArm_R:1.20,LowerArm_L:1.08,LowerArm_R:1.08,
+    UpperLeg_L:1.12,UpperLeg_R:1.12,LowerLeg_L:1.08,LowerLeg_R:1.08,
+    Foot_L:1.08,Foot_R:1.08};
+  let changed=0;
+  for(const entry of group.targetedAnimations){
+    const name=entry.target?.name;
+    const gain=gains[name];
+    const anim=entry.animation;
+    if(!gain||anim.targetProperty!=='rotationQuaternion')continue;
+    const keys=anim.getKeys();
+    if(!keys.length||!keys[0].value?.clone)continue;
+    const base=keys[0].value.clone();
+    const inv=base.clone().conjugateInPlace();
+    for(const key of keys){
+      const relative=inv.multiply(key.value);
+      const scaled=BABYLON.Quaternion.Slerp(BABYLON.Quaternion.Identity(),relative,gain);
+      key.value=base.multiply(scaled).normalize();
+    }
+    anim.setKeys(keys);
+    changed++;
+  }
+  console.info('Enhanced Walk joints:',changed);
+}
+
     const idle=clip('idle'),walk=clip('walk'),run=clip('run');
+    enhanceBackpackWalk(walk);
     if(!idle||!walk||!run)
       throw Error('3D human is missing an Idle, Walk or Run animation');
     root=new BABYLON.TransformNode('animated complete explorer',scene);
