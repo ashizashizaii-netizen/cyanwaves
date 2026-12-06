@@ -140,7 +140,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/leaderboard" || url.pathname === "/leaderboard/") {
       if (!["GET","HEAD"].includes(request.method)) return boardJson({error:"Method not allowed"},405);
-      return env.ASSETS.fetch(new Request(new URL("/leaderboard.html",url),request));
+      return env.ASSETS.fetch(new Request(new URL("/leaderboard",url),request));
     }
     if (url.pathname.startsWith("/api/leaderboard/")) {
       if (!env.LEADERBOARD) return boardJson({error:"Leaderboard storage not configured"},503);
