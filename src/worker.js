@@ -12,6 +12,7 @@ const validToken=t=>typeof t==="string"&&/^[0-9a-f-]{36}$/i.test(t);
 export class LeaderboardStore extends DurableObject {
  constructor(ctx,env){
   super(ctx,env);
+  this.authStorage=ctx.storage;
   this.sql=ctx.storage.sql;
   this.sql.exec("CREATE TABLE IF NOT EXISTS players (token TEXT PRIMARY KEY,name TEXT NOT NULL,points INTEGER NOT NULL DEFAULT 0,kills INTEGER NOT NULL DEFAULT 0,created_ms INTEGER NOT NULL,last_award_ms INTEGER NOT NULL DEFAULT 0)");
   this.sql.exec("CREATE TABLE IF NOT EXISTS awarded_kills (token TEXT NOT NULL,event_id TEXT NOT NULL,animal INTEGER NOT NULL,PRIMARY KEY (token,event_id))");
@@ -26,6 +27,20 @@ export class LeaderboardStore extends DurableObject {
  async fetch(request){
   const path=new URL(request.url).pathname;
   try{
+   if(path==="/auth-session"){
+    const data=await request.json();
+    if(!/^[a-f0-9]{64}$/.test(data.session||""))return boardJson({error:"Invalid session"},400);
+    if(request.method==="POST"){
+      await this.authStorage.put("auth:"+data.session,{sub:data.sub,name:data.name,email:data.email,expires:Date.now()+86400000});
+      return boardJson({ok:true});
+    }
+    if(request.method==="PUT"){
+      const user=await this.authStorage.get("auth:"+data.session);
+      if(!user||user.expires<Date.now()){await this.authStorage.delete("auth:"+data.session);return boardJson({user:null},401);}
+      return boardJson({user:{name:user.name,email:user.email}});
+    }
+    return boardJson({error:"Method not allowed"},405);
+   }
    if(path==="/api/presence"){
     const now=Date.now(),windowMs=120000;
     if(request.method==="POST"){
@@ -165,9 +180,58 @@ async function channelAnalysis(request, env) {
     });
   } catch (e) { return apiJson({ error: e?.message || "Could not retrieve YouTube channel data." }, e?.code || 502); }
 }
+
+const OAUTH_ORIGIN="https://cyanwaves.ashizaii7.workers.dev";
+const OAUTH_CALLBACK=OAUTH_ORIGIN+"/auth/google/callback";
+const cookie=(req,name)=>req.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1);
+const randomAuth=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+const authCookie=(name,value,age)=>name+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age="+age;
+const authRedirect=(path,cookies=[])=>{const h=new Headers({Location:OAUTH_ORIGIN+path,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});for(const c of cookies)h.append("Set-Cookie",c);return new Response(null,{status:303,headers:h});};
+const authError=(message,status=400)=>new Response(message,{status,headers:{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8","Referrer-Policy":"no-referrer"}});
+async function googleAuth(request,env,url){
+ if(request.method!=="GET")return authError("Method not allowed",405);
+ if(url.origin!==OAUTH_ORIGIN)return authError("Use the production website.");
+ if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)return authError("Google sign-in is awaiting server configuration.",503);
+ if(url.pathname==="/auth/google"){
+  const state=randomAuth(), verifier=randomAuth();
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier));
+  const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const target=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  for(const [k,v] of Object.entries({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:OAUTH_CALLBACK,response_type:"code",scope:"openid email profile",state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}))target.searchParams.set(k,v);
+  const h=new Headers({Location:target.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
+  h.append("Set-Cookie",authCookie("__Host-google_state",state,600));h.append("Set-Cookie",authCookie("__Host-google_pkce",verifier,600));
+  return new Response(null,{status:302,headers:h});
+ }
+ const state=cookie(request,"__Host-google_state"),verifier=cookie(request,"__Host-google_pkce");
+ if(!state||!verifier||url.searchParams.get("state")!==state)return authError("Sign-in session expired. Return to /login and try again.");
+ const clear=[authCookie("__Host-google_state","",0),authCookie("__Host-google_pkce","",0)];
+ if(url.searchParams.has("error")||!url.searchParams.get("code"))return authRedirect("/login?google=cancelled",clear);
+ try{
+  const token=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code:url.searchParams.get("code"),client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:OAUTH_CALLBACK,grant_type:"authorization_code",code_verifier:verifier})});
+  if(!token.ok)return authRedirect("/login?google=failed",clear);
+  const data=await token.json();
+  if(!data.access_token)return authRedirect("/login?google=failed",clear);
+  const info=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{Authorization:"Bearer "+data.access_token}});
+  if(!info.ok)return authRedirect("/login?google=failed",clear);
+  const user=await info.json();
+  if(typeof user.sub!=="string"||user.email_verified!==true)return authRedirect("/login?google=failed",clear);
+  const session=randomAuth();
+  const store=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
+  const saved=await store.fetch("https://internal/auth-session",{method:"POST",body:JSON.stringify({session,sub:user.sub,name:String(user.name||"Google user").slice(0,100),email:String(user.email||"").slice(0,254)})});
+  if(!saved.ok)return authRedirect("/login?google=failed",clear);
+  return authRedirect("/home",[...clear,authCookie("__Host-dream_session",session,86400)]);
+ }catch{return authRedirect("/login?google=failed",clear);}
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
+    if (url.pathname === "/api/auth/me") {
+      const session=cookie(request,"__Host-dream_session");
+      if(!session||!env.LEADERBOARD)return boardJson({user:null},401);
+      return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1")).fetch("https://internal/auth-session",{method:"PUT",body:JSON.stringify({session})});
+    }
     if (url.pathname === "/leaderboard" || url.pathname === "/leaderboard/") {
       if (!["GET","HEAD"].includes(request.method)) return boardJson({error:"Method not allowed"},405);
       return env.ASSETS.fetch(new Request(new URL("/leaderboard",url),request));
@@ -237,7 +301,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET" } });
-      return apiJson({ status: "ok", service: "dream-show-studio", authentication: "not-configured", database: "not-configured", channelAnalysis: env.YOUTUBE_API_KEY ? "configured" : "awaiting-api-key" });
+      return apiJson({ status: "ok", service: "dream-show-studio", authentication: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? "configured" : "awaiting-credentials", database: "not-configured", channelAnalysis: env.YOUTUBE_API_KEY ? "configured" : "awaiting-api-key" });
     }
     if (url.pathname === "/api/channel-analysis") return channelAnalysis(request, env);
     if (url.pathname.startsWith("/api/")) return apiJson({ error: "Endpoint not available" }, 404);
