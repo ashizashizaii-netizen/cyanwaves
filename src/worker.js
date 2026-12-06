@@ -30,7 +30,7 @@ export class LeaderboardStore extends DurableObject {
    if(path==="/auth-session"){
     const data=await request.json();
     if(!/^[a-f0-9]{64}$/.test(data.session||""))return boardJson({error:"Invalid session"},400);
-    if(request.method==="POST"){
+    if(request.method==="POST"&&!data.profileRead){
       await this.authStorage.put("auth:"+data.session,{sub:data.sub,name:data.name,email:data.email,expires:Date.now()+86400000});
       return boardJson({ok:true});
     }
@@ -38,6 +38,22 @@ export class LeaderboardStore extends DurableObject {
       const user=await this.authStorage.get("auth:"+data.session);
       if(!user||user.expires<Date.now()){await this.authStorage.delete("auth:"+data.session);return boardJson({user:null},401);}
       return boardJson({user:{name:user.name,email:user.email}});
+    }
+    if(request.method==="PATCH"||(request.method==="POST"&&data.profileRead===true)){
+      const user=await this.authStorage.get("auth:"+data.session);
+      if(!user||user.expires<Date.now())return boardJson({error:"Sign in required"},401);
+      const key="profile:"+user.sub;
+      if(request.method==="PATCH"){
+        const name=boardName(data.name),about=data.about,photo=data.photo;
+        if(!name||typeof about!=="string"||about.length>240||typeof photo!=="string"||photo.length>90000||(photo!==""&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo)))return boardJson({error:"Invalid profile fields"},400);
+        await this.authStorage.put(key,{name,about,photo});
+      }
+      const profile=await this.authStorage.get(key);
+      return boardJson({profile:profile||{name:[...user.name].slice(0,30).join(""),about:"",photo:""},email:user.email});
+    }
+    if(request.method==="DELETE"){
+      await this.authStorage.delete("auth:"+data.session);
+      return boardJson({ok:true});
     }
     return boardJson({error:"Method not allowed"},405);
    }
@@ -227,6 +243,25 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
+    if (url.pathname === "/api/profile" || url.pathname === "/api/auth/logout") {
+      const logout=url.pathname.endsWith("/logout"), method=request.method;
+      if(logout?method!=="POST":!["GET","PUT"].includes(method))return boardJson({error:"Method not allowed"},405);
+      if(method!=="GET"&&request.headers.get("Origin")!==url.origin)return boardJson({error:"Cross-origin request rejected"},403);
+      const session=cookie(request,"__Host-dream_session");
+      if(!session||!env.LEADERBOARD)return boardJson({error:"Sign in required"},401);
+      let data={};
+      if(method==="PUT"){
+        if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);
+        const raw=await request.text();
+        if(raw.length>100000)return boardJson({error:"Profile too large"},413);
+        try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}
+      }
+      const store=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
+      // Internal requests carry JSON; use PATCH for updates and a separate internal method for reads.
+      const res=await store.fetch("https://internal/auth-session",{method:logout?"DELETE":method==="PUT"?"PATCH":"POST",body:JSON.stringify({ ...data,session,profileRead:method==="GET"})});
+      if(logout&&res.ok){const h=new Headers(res.headers);h.append("Set-Cookie",authCookie("__Host-dream_session","",0));return new Response(res.body,{status:res.status,headers:h});}
+      return res;
+    }
     if (url.pathname === "/api/auth/me") {
       const session=cookie(request,"__Host-dream_session");
       if(!session||!env.LEADERBOARD)return boardJson({user:null},401);
