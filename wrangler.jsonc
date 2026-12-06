@@ -1,5 +1,6 @@
 {
   "name": "cyanwaves",
+  "keep_vars": true,
   "compatibility_date": "2026-12-04",
   "main": "src/worker.js",
   "assets": {
