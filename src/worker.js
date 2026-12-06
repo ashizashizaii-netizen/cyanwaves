@@ -267,6 +267,10 @@ export default {
       if(!session||!env.LEADERBOARD)return boardJson({user:null},401);
       return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1")).fetch("https://internal/auth-session",{method:"PUT",body:JSON.stringify({session})});
     }
+    if (url.pathname === "/profile-edit" || url.pathname === "/profile-edit/") {
+      if (!["GET","HEAD"].includes(request.method)) return boardJson({error:"Method not allowed"},405);
+      return env.ASSETS.fetch(new Request(new URL("/profile-edit",url),request));
+    }
     if (url.pathname === "/profile" || url.pathname === "/profile/") {
       if (!["GET","HEAD"].includes(request.method)) return boardJson({error:"Method not allowed"},405);
       return env.ASSETS.fetch(new Request(new URL("/profile",url),request));
