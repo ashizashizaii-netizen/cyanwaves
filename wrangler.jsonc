@@ -11,7 +11,9 @@
       "/home/",
       "/login",
       "/login/",
-      "/api/*"
+      "/api/*",
+      "/leaderboard",
+      "/leaderboard/"
     ]
   },
   "previews": {},
