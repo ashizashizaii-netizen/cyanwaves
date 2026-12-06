@@ -18,6 +18,9 @@ export class LeaderboardStore extends DurableObject {
   this.sql.exec("CREATE INDEX IF NOT EXISTS players_rank ON players(points DESC,kills DESC)");
   // Website-wide anonymous active-browser tracking; no names or IPs recorded.
   this.sql.exec("CREATE TABLE IF NOT EXISTS active_visitors (visitor_id TEXT PRIMARY KEY,last_seen_ms INTEGER NOT NULL)");
+  // Permanent unique browser count begins when this feature is deployed.
+  // A returning browser contributes only once; no IP addresses are stored.
+  this.sql.exec("CREATE TABLE IF NOT EXISTS unique_visitors (visitor_id TEXT PRIMARY KEY,first_seen_ms INTEGER NOT NULL)");
   this.lastPresenceCleanup=0;
  }
  async fetch(request){
@@ -34,6 +37,7 @@ export class LeaderboardStore extends DurableObject {
      let data;try{data=JSON.parse(body)}catch{return boardJson({error:"Invalid JSON"},400)}
      const id=data?.id;
      if(typeof id!=="string"||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return boardJson({error:"Invalid browser session"},400);
+     this.sql.exec("INSERT OR IGNORE INTO unique_visitors(visitor_id,first_seen_ms) VALUES(?,?)",id,now);
      this.sql.exec("INSERT INTO active_visitors(visitor_id,last_seen_ms) VALUES(?,?) ON CONFLICT(visitor_id) DO UPDATE SET last_seen_ms=excluded.last_seen_ms",id,now);
      if(now-this.lastPresenceCleanup>600000){
       this.sql.exec("DELETE FROM active_visitors WHERE last_seen_ms<?",now-3600000);
@@ -42,8 +46,9 @@ export class LeaderboardStore extends DurableObject {
     }else if(request.method!=="GET"){
      return boardJson({error:"Method not allowed"},405);
     }
-    const count=this.sql.exec("SELECT COUNT(*) AS total FROM active_visitors WHERE last_seen_ms>=?",now-windowMs).one().total;
-    return boardJson({online:Number(count)||0,windowSeconds:120});
+    const active=this.sql.exec("SELECT COUNT(*) AS total FROM active_visitors WHERE last_seen_ms>=?",now-windowMs).one().total;
+    const total=this.sql.exec("SELECT COUNT(*) AS total FROM unique_visitors").one().total;
+    return boardJson({online:Number(active)||0,totalVisitors:Number(total)||0,windowSeconds:120,definition:"unique browser IDs since counter activation"});
    }
    if(path==="/api/leaderboard/top"){
     if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
