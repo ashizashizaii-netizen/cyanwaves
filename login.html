@@ -88,7 +88,8 @@ document.getElementById('guest-button').addEventListener('click',()=>{location.h
 document.getElementById('back-button').addEventListener('click',()=>{history.replaceState(null,'',location.pathname+location.search);syncView();});
 window.addEventListener('hashchange',syncView);
 syncView();
-document.getElementById('google-button').addEventListener('click',()=>{notification.textContent='Google sign-in is not available yet. Secure Google authentication must be connected first.';notification.hidden=false;});
+if(new URLSearchParams(location.search).has('google')){notification.textContent='Google sign-in did not complete. Please try again.';notification.hidden=false;}
+document.getElementById('google-button').addEventListener('click',()=>{location.assign('/auth/google');});
 guestForm.addEventListener('submit',event=>{event.preventDefault();const name=guestName.value.replace(/\s+/g,' ').trim();if(!name){guestName.focus();return;}try{sessionStorage.setItem('dreamshow.guestName',name);const prior=localStorage.getItem('dreamGamesPlayerName');if(prior&&prior!==name){localStorage.removeItem('dreamGamesLeaderboardToken');localStorage.removeItem('dreamGamesPendingKillsV1');}localStorage.setItem('dreamGamesPlayerName',name);}catch{notification.textContent='Please allow browser session storage to continue as a guest.';notification.hidden=false;return;}location.assign('/home');});
 </script>
 <script src="/presence.js" defer></script>
