@@ -73,7 +73,11 @@ export class LeaderboardStore extends DurableObject {
       return {profile:p?{id:p.public_id,name:p.name,about:p.about,photo:p.photo}:null,followers:count("follow"),likes:count("like"),following:has("follow"),liked:has("like"),mine:actor===target};
     };
     if(data.op==="social-me")return boardJson(card(actor));
-    if(data.op==="profile-sync"){savePublic(false);return boardJson({ok:true});}
+    if(data.op==="profile-sync"){
+      const hasPosted=!!sql.exec("SELECT 1 FROM chat_messages WHERE author=? LIMIT 1",actor).toArray().length;
+      savePublic(hasPosted);
+      return boardJson({ok:true});
+    }
     if(data.op==="social-card"||data.op==="social-react"){
       if(!/^[a-f0-9]{24}$/.test(data.target||""))return boardJson({error:"Invalid profile"},400);
       let target=sql.exec("SELECT actor FROM chat_profiles WHERE public_id=?",data.target).toArray()[0]?.actor;
