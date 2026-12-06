@@ -22,7 +22,7 @@ export class LeaderboardStore extends DurableObject {
   try{
    if(path==="/api/leaderboard/top"){
     if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
-    const rows=this.sql.exec("SELECT name,points,kills FROM players WHERE points>0 ORDER BY points DESC,kills DESC,created_ms ASC LIMIT 50").toArray();
+    const rows=this.sql.exec("SELECT name,points,kills FROM players WHERE points>0 ORDER BY points DESC,kills DESC,created_ms ASC,token ASC LIMIT 50").toArray();
     return boardJson({game:"Forest Survival",players:rows.map((p,i)=>({rank:i+1,...p})),scoring:SCORE_BY_ANIMAL});
    }
    if(request.method!=="POST"||!["/api/leaderboard/session","/api/leaderboard/me","/api/leaderboard/kill"].includes(path))return boardJson({error:"Endpoint not found"},404);
@@ -42,10 +42,10 @@ export class LeaderboardStore extends DurableObject {
     const player=this.sql.exec("SELECT name,points,kills FROM players WHERE token=?",id).one();
     return boardJson({token:id,player});
    }
-   const p=token?this.sql.exec("SELECT token,name,points,kills,last_award_ms FROM players WHERE token=?",token).toArray()[0]:null;
+   const p=token?this.sql.exec("SELECT token,name,points,kills,last_award_ms,created_ms FROM players WHERE token=?",token).toArray()[0]:null;
    if(!p)return boardJson({error:"Player session required"},401);
    if(path==="/api/leaderboard/me"){
-    const rank=this.sql.exec("SELECT 1+COUNT(*) AS rank FROM players WHERE points>? OR (points=? AND kills>?)",p.points,p.points,p.kills).one().rank;
+    const rank=this.sql.exec("SELECT 1+COUNT(*) AS rank FROM players WHERE points>? OR (points=? AND kills>?) OR (points=? AND kills=? AND created_ms<?) OR (points=? AND kills=? AND created_ms=? AND token<?)",p.points,p.points,p.kills,p.points,p.kills,p.created_ms,p.points,p.kills,p.created_ms,p.token).one().rank;
     return boardJson({player:{name:p.name,points:p.points,kills:p.kills,rank:p.points?rank:null}});
    }
    const {animal,eventId}=data;

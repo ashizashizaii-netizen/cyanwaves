@@ -89,7 +89,7 @@ document.getElementById('back-button').addEventListener('click',()=>{history.rep
 window.addEventListener('hashchange',syncView);
 syncView();
 document.getElementById('google-button').addEventListener('click',()=>{notification.textContent='Google sign-in is not available yet. Secure Google authentication must be connected first.';notification.hidden=false;});
-guestForm.addEventListener('submit',event=>{event.preventDefault();const name=guestName.value.replace(/\s+/g,' ').trim();if(!name){guestName.focus();return;}try{sessionStorage.setItem('dreamshow.guestName',name);const prior=localStorage.getItem('dreamGamesPlayerName');if(prior&&prior!==name)localStorage.removeItem('dreamGamesLeaderboardToken');localStorage.setItem('dreamGamesPlayerName',name);}catch{notification.textContent='Please allow browser session storage to continue as a guest.';notification.hidden=false;return;}location.assign('/home');});
+guestForm.addEventListener('submit',event=>{event.preventDefault();const name=guestName.value.replace(/\s+/g,' ').trim();if(!name){guestName.focus();return;}try{sessionStorage.setItem('dreamshow.guestName',name);const prior=localStorage.getItem('dreamGamesPlayerName');if(prior&&prior!==name){localStorage.removeItem('dreamGamesLeaderboardToken');localStorage.removeItem('dreamGamesPendingKillsV1');}localStorage.setItem('dreamGamesPlayerName',name);}catch{notification.textContent='Please allow browser session storage to continue as a guest.';notification.hidden=false;return;}location.assign('/home');});
 </script>
 </body>
 </html>
