@@ -967,26 +967,41 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
      e.aiState='flee';e.dir=away+Math.sin(e.phase*.37)*.32;
      mode='run';speed=4.3;
    }else{
+     // Predator tactical AI: stagger decisions to preserve mobile frame rate.
      if(e.aiClock<=0){
-       e.aiClock=dist>12?.45:.16;
-       if(e.type===1)e.aiState=dist<e.bodyLength+1.2?'strike':'chase';
-       else if(e.type===2){
-         e.aiState=dist>5&&dist<13&&Math.random()<.35?'flank':dist<3?'strike':'chase';
-         e.flankSide=e.flankSide||(Math.random()<.5?-1:1);
-       }else{
-         e.aiState=dist>4&&dist<15&&Math.random()<.48?'flank':dist<3.6?'strike':'chase';
-         e.flankSide=Math.random()<.12?(e.flankSide||1)*-1:(e.flankSide||1);
+       e.aiClock=dist>12?.38:.12;
+       e.flankSide=e.flankSide|| (Math.random()<.5?-1:1);
+       if(e.type===1)e.aiState='chase';
+       else{
+         const lion=e.type===3;
+         const danger=dist< (lion?9:7);
+         const swordThreat=danger&&attacking;
+         e.aiState=swordThreat&&Math.random()<(lion?.78:.52)?'evade':
+           dist>(lion?5:6)&&dist<(lion?18:15)&&Math.random()<(lion?.72:.58)?'flank':
+           dist<(lion?4.8:4.2)&&Math.random()<(lion?.38:.22)?'circle':'chase';
+         if(Math.random()<(lion?.32:.18))e.flankSide*=-1;
        }
      }
-     if(e.aiState==='flank'){
-       e.dir=toward+(e.flankSide||1)*(e.type===3?1.05:.75);
-       mode='run';speed=e.type===3?3.85:3.65;
-     }else{e.dir=toward;mode='run';speed=[0,2.65,3.75,4.15][e.type]}
-     if(dist<e.bodyLength+[0,1.05,1.25,1.35][e.type]){
-       speed=0;mode='attack';
-       if(e.attack<=0&&!e.attackActive){
-         beginAnimalAttack(e);
-         e.attack+=e.type===1?.75:e.type===2?.30:.18;
+     if(e.aiState==='evade'&&e.type>=2){
+       e.dir=toward+(e.flankSide||1)*1.65;
+       mode='run';speed=e.type===3?5.25:4.65;
+     }else if((e.aiState==='flank'||e.aiState==='circle')&&e.type>=2){
+       e.dir=toward+(e.flankSide||1)*(e.aiState==='circle'?1.35:.85);
+       mode='run';speed=e.type===3?5.05:4.4;
+     }else{
+       e.dir=toward;mode='run';speed=[0,2.65,4.65,5.35][e.type];
+     }
+     // A successful attack requires a genuine close-range opening.
+     const strikeRange=e.bodyLength+[0,1.05,1.35,1.5][e.type];
+     if(dist<strikeRange){
+       if(e.aiState==='evade'&&dist>strikeRange*.65){
+         // Sidestep an incoming sword rather than freezing in front of it.
+       }else{
+         speed=0;mode='attack';
+         if(e.attack<=0&&!e.attackActive){
+           beginAnimalAttack(e);
+           e.attack+=e.type===1?.75:e.type===2?.12:.06;
+         }
        }
      }
      if(dist<9&&!e.warned){e.warned=true;tell(animalTypes[e.type].name+' spotted you! Prepare to fight.')}
