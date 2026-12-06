@@ -33,10 +33,51 @@ export class LeaderboardStore extends DurableObject {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,author TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL,UNIQUE(author,nonce))");
     sql.exec("CREATE TABLE IF NOT EXISTS chat_rate(actor TEXT PRIMARY KEY,last INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS chat_reports(message_id INTEGER NOT NULL,reporter TEXT NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(message_id,reporter))");
+    
+    sql.exec("CREATE TABLE IF NOT EXISTS chat_profiles(actor TEXT PRIMARY KEY,public_id TEXT NOT NULL UNIQUE,name TEXT NOT NULL,about TEXT NOT NULL DEFAULT '',photo TEXT NOT NULL DEFAULT '')");
+    sql.exec("CREATE TABLE IF NOT EXISTS chat_reactions(actor TEXT NOT NULL,target TEXT NOT NULL,kind TEXT NOT NULL,PRIMARY KEY(actor,target,kind))");
+    sql.exec("CREATE INDEX IF NOT EXISTS chat_reactions_target ON chat_reactions(target,kind)");
     const data=await request.json(),actor=data.actor;
     if(!/^[a-f0-9]{64}$/.test(actor||""))return boardJson({error:"Chat session required"},401);
+
+    const savePublic=(allowNew)=>{
+      const n=boardName(data.name);if(!n)return false;
+      const about=typeof data.about==="string"?data.about.slice(0,240):"";
+      const photo=typeof data.photo==="string"&&data.photo.length<=90000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.photo)?data.photo:"";
+      if(allowNew)sql.exec("INSERT INTO chat_profiles(actor,public_id,name,about,photo) VALUES(?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET name=excluded.name,about=excluded.about,photo=excluded.photo",actor,actor.slice(0,24),n,about,photo);
+      else sql.exec("UPDATE chat_profiles SET name=?,about=?,photo=? WHERE actor=?",n,about,photo,actor);
+      return true;
+    };
+    const card=(target)=>{
+      const p=sql.exec("SELECT name,about,photo,public_id FROM chat_profiles WHERE actor=?",target).toArray()[0];
+      const count=k=>Number(sql.exec("SELECT COUNT(*) AS n FROM chat_reactions WHERE target=? AND kind=?",target,k).one().n);
+      const has=k=>!!sql.exec("SELECT 1 FROM chat_reactions WHERE actor=? AND target=? AND kind=?",actor,target,k).toArray().length;
+      return {profile:p?{id:p.public_id,name:p.name,about:p.about,photo:p.photo}:null,followers:count("follow"),likes:count("like"),following:has("follow"),liked:has("like"),mine:actor===target};
+    };
+    if(data.op==="social-me")return boardJson(card(actor));
+    if(data.op==="profile-sync"){savePublic(false);return boardJson({ok:true});}
+    if(data.op==="social-card"||data.op==="social-react"){
+      if(!/^[a-f0-9]{24}$/.test(data.target||""))return boardJson({error:"Invalid profile"},400);
+      let target=sql.exec("SELECT actor FROM chat_profiles WHERE public_id=?",data.target).toArray()[0]?.actor;
+      if(!target){
+        const old=sql.exec("SELECT author,name FROM chat_messages WHERE substr(author,1,24)=? ORDER BY id DESC LIMIT 1",data.target).toArray()[0];
+        if(!old)return boardJson({error:"Profile not found"},404);
+        target=old.author;
+        sql.exec("INSERT OR IGNORE INTO chat_profiles(actor,public_id,name,about,photo) VALUES(?,?,?,'','')",target,data.target,old.name);
+      }
+      if(data.op==="social-react"){
+        if(target===actor)return boardJson({error:"You cannot react to your own profile"},400);
+        if(!["follow","like"].includes(data.kind)||typeof data.active!=="boolean")return boardJson({error:"Invalid reaction"},400);
+        const last=sql.exec("SELECT last FROM chat_rate WHERE actor=?","social:"+actor).toArray()[0];
+        if(last&&now-last.last<700)return boardJson({error:"Please wait a moment"},429);
+        sql.exec("INSERT INTO chat_rate(actor,last) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET last=excluded.last","social:"+actor,now);
+        if(data.active)sql.exec("INSERT OR IGNORE INTO chat_reactions(actor,target,kind) VALUES(?,?,?)",actor,target,data.kind);
+        else sql.exec("DELETE FROM chat_reactions WHERE actor=? AND target=? AND kind=?",actor,target,data.kind);
+      }
+      return boardJson(card(target));
+    }
     if(data.op==="read"){
-      const rows=sql.exec("SELECT id,author,name,body,created FROM chat_messages WHERE created>=? ORDER BY id DESC LIMIT 100",now-7*86400000).toArray().reverse();
+      const rows=sql.exec("SELECT m.id,m.author,COALESCE(p.name,m.name) AS name,m.body,m.created FROM chat_messages m LEFT JOIN chat_profiles p ON p.actor=m.author WHERE m.created>=? ORDER BY m.id DESC LIMIT 100",now-7*86400000).toArray().reverse();
       return boardJson({messages:rows.map(m=>({id:m.id,name:m.name,body:m.body,created:m.created,mine:m.author===actor,author:m.author.slice(0,24)}))});
     }
     if(data.op==="moderate"){
@@ -63,6 +104,7 @@ export class LeaderboardStore extends DurableObject {
     if((last&&now-last.last<3000)||(net&&now-net.last<1000))return boardJson({error:"Slow down and try again"},429);
     sql.exec("INSERT INTO chat_rate(actor,last) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET last=excluded.last",actor,now);
     if(network)sql.exec("INSERT INTO chat_rate(actor,last) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET last=excluded.last","net:"+network,now);
+    savePublic(true);
     sql.exec("INSERT INTO chat_messages(author,name,body,created,nonce) VALUES(?,?,?,?,?)",actor,name,body,now,nonce);
     sql.exec("DELETE FROM chat_messages WHERE created<? OR id <= (SELECT MAX(id)-1000 FROM chat_messages)",now-7*86400000);
     sql.exec("DELETE FROM chat_reports WHERE message_id NOT IN (SELECT id FROM chat_messages)");
@@ -91,7 +133,7 @@ export class LeaderboardStore extends DurableObject {
         await this.authStorage.put(key,{name,about,photo});
       }
       const profile=await this.authStorage.get(key);
-      if(data.chatIdentity===true&&request.method==="POST")return boardJson({chatId:user.sub,name:boardName(profile?.name)||boardName([...user.name].slice(0,30).join(""))||"Player"});
+      if(data.chatIdentity===true&&request.method==="POST")return boardJson({chatId:user.sub,name:boardName(profile?.name)||boardName([...user.name].slice(0,30).join(""))||"Player",about:profile?.about||"",photo:profile?.photo||""});
       return boardJson({profile:profile||{name:[...user.name].slice(0,30).join(""),about:"",photo:""},email:user.email});
     }
     if(request.method==="DELETE"){
@@ -290,22 +332,23 @@ async function publicChat(request,env,url){
  if(!["GET","POST"].includes(method)||admin&&method!=="POST")return boardJson({error:"Method not allowed"},405);
  if(method==="POST"&&!admin&&request.headers.get("Origin")!==url.origin)return boardJson({error:"Cross-origin request rejected"},403);
  let data={};
- if(method==="POST"){if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);const raw=await request.text();if(raw.length>5000)return boardJson({error:"Request too large"},413);try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}if(!data||typeof data!=="object")return boardJson({error:"Invalid request"},400);}
+ if(method==="POST"){if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);const raw=await request.text();if(raw.length>100000)return boardJson({error:"Request too large"},413);try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}if(!data||typeof data!=="object")return boardJson({error:"Invalid request"},400);}
  let guest=cookie(request,"__Host-dream_chat"),fresh=false;
  if(!/^[a-f0-9]{64}$/.test(guest||"")){if(method!=="GET"&&!admin)return boardJson({error:"Open chat first"},401);guest=randomAuth();fresh=true;}
- let actor=await chatHash("guest:"+guest),name=data.name;
+ let actor=await chatHash("guest:"+guest),name=data.name,about=data.about,photo=data.photo;
  if(admin){if(!env.CHAT_ADMIN_SECRET||request.headers.get("Authorization")!=="Bearer "+env.CHAT_ADMIN_SECRET)return boardJson({error:"Forbidden"},403);return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({actor,op:"moderate",action:data.action,id:data.id})});}
  const session=cookie(request,"__Host-dream_session");
  if(session&&/^[a-f0-9]{64}$/.test(session)){
   const auth=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
   const res=await auth.fetch("https://internal/auth-session",{method:"POST",body:JSON.stringify({session,chatIdentity:true,profileRead:true})});
-  if(res.ok){const user=await res.json();if(user.chatId){actor=await chatHash("google:"+user.chatId);name=user.name;}}
+  if(res.ok){const user=await res.json();if(user.chatId){actor=await chatHash("google:"+user.chatId);name=user.name;about=user.about;photo=user.photo;}}
   else if(res.status!==401)return boardJson({error:"Account verification failed"},503);
  }
  const ip=request.headers.get("CF-Connecting-IP");
  const network=ip?await chatHash("net:"+Math.floor(Date.now()/86400000)+":"+ip):"";
- const op=method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
- const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason})});
+ const op=url.pathname.endsWith("/social/me")?"social-me":url.pathname.endsWith("/social/card")?"social-card":url.pathname.endsWith("/social/react")?"social-react":url.pathname.endsWith("/social/sync")?"profile-sync":method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
+ if((["social-react","profile-sync","report","send"].includes(op)&&method!=="POST")||(["social-card","social-me","read"].includes(op)&&method!=="GET"))return boardJson({error:"Method not allowed"},405);
+ const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason,about,photo,target:url.searchParams.get("id")||data.target,kind:data.kind,active:data.active})});
  if(!fresh)return response;const h=new Headers(response.headers);h.append("Set-Cookie",authCookie("__Host-dream_chat",guest,2592000));return new Response(response.body,{status:response.status,headers:h});
 }
 
@@ -313,7 +356,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
-    if (["/api/chat","/api/chat/report","/api/chat/moderate"].includes(url.pathname))return publicChat(request,env,url);
+    if (["/api/chat","/api/chat/report","/api/chat/moderate","/api/chat/social/me","/api/chat/social/card","/api/chat/social/react","/api/chat/social/sync"].includes(url.pathname))return publicChat(request,env,url);
     if (url.pathname === "/chat" || url.pathname === "/chat/"){
       if(!["GET","HEAD"].includes(request.method))return boardJson({error:"Method not allowed"},405);
       return env.ASSETS.fetch(new Request(new URL("/chat",url),request));
