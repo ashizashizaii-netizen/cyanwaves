@@ -1,3 +1,66 @@
+import { DurableObject } from "cloudflare:workers";
+const SCORE_BY_ANIMAL = [35, 70, 110, 160];
+function boardJson(data, status=200) {
+ return Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+}
+function boardName(v){
+ if(typeof v!=="string")return null;
+ const n=v.normalize("NFC").replace(/\s+/gu," ").trim();
+ return !n||[...n].length>30||/[<>\u0000-\u001f\u007f]/u.test(n)?null:n;
+}
+const validToken=t=>typeof t==="string"&&/^[0-9a-f-]{36}$/i.test(t);
+export class LeaderboardStore extends DurableObject {
+ constructor(ctx,env){
+  super(ctx,env);
+  this.sql=ctx.storage.sql;
+  this.sql.exec("CREATE TABLE IF NOT EXISTS players (token TEXT PRIMARY KEY,name TEXT NOT NULL,points INTEGER NOT NULL DEFAULT 0,kills INTEGER NOT NULL DEFAULT 0,created_ms INTEGER NOT NULL,last_award_ms INTEGER NOT NULL DEFAULT 0)");
+  this.sql.exec("CREATE TABLE IF NOT EXISTS awarded_kills (token TEXT NOT NULL,event_id TEXT NOT NULL,animal INTEGER NOT NULL,PRIMARY KEY (token,event_id))");
+  this.sql.exec("CREATE INDEX IF NOT EXISTS players_rank ON players(points DESC,kills DESC)");
+ }
+ async fetch(request){
+  const path=new URL(request.url).pathname;
+  try{
+   if(path==="/api/leaderboard/top"){
+    if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
+    const rows=this.sql.exec("SELECT name,points,kills FROM players WHERE points>0 ORDER BY points DESC,kills DESC,created_ms ASC LIMIT 50").toArray();
+    return boardJson({game:"Forest Survival",players:rows.map((p,i)=>({rank:i+1,...p})),scoring:SCORE_BY_ANIMAL});
+   }
+   if(request.method!=="POST"||!["/api/leaderboard/session","/api/leaderboard/me","/api/leaderboard/kill"].includes(path))return boardJson({error:"Endpoint not found"},404);
+   const origin=request.headers.get("Origin");
+   if(origin&&origin!==new URL(request.url).origin)return boardJson({error:"Cross-origin submission rejected"},403);
+   if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);
+   const raw=await request.text();
+   if(raw.length>2500)return boardJson({error:"Request too large"},413);
+   let data;try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}
+   const token=validToken(data?.token)?data.token:null;
+   if(path==="/api/leaderboard/session"){
+    const name=boardName(data?.name);if(!name)return boardJson({error:"Name must be 1–30 characters"},400);
+    const old=token?this.sql.exec("SELECT token FROM players WHERE token=?",token).toArray()[0]:null;
+    const id=old?token:crypto.randomUUID();
+    if(old)this.sql.exec("UPDATE players SET name=? WHERE token=?",name,id);
+    else this.sql.exec("INSERT INTO players(token,name,points,kills,created_ms,last_award_ms) VALUES(?,?,0,0,?,0)",id,name,Date.now());
+    const player=this.sql.exec("SELECT name,points,kills FROM players WHERE token=?",id).one();
+    return boardJson({token:id,player});
+   }
+   const p=token?this.sql.exec("SELECT token,name,points,kills,last_award_ms FROM players WHERE token=?",token).toArray()[0]:null;
+   if(!p)return boardJson({error:"Player session required"},401);
+   if(path==="/api/leaderboard/me"){
+    const rank=this.sql.exec("SELECT 1+COUNT(*) AS rank FROM players WHERE points>? OR (points=? AND kills>?)",p.points,p.points,p.kills).one().rank;
+    return boardJson({player:{name:p.name,points:p.points,kills:p.kills,rank:p.points?rank:null}});
+   }
+   const {animal,eventId}=data;
+   if(!Number.isInteger(animal)||animal<0||animal>=SCORE_BY_ANIMAL.length||typeof eventId!=="string"||!/^[a-zA-Z0-9_-]{12,90}$/.test(eventId))return boardJson({error:"Invalid kill event"},400);
+   if(this.sql.exec("SELECT 1 FROM awarded_kills WHERE token=? AND event_id=?",token,eventId).toArray().length)
+    return boardJson({ok:true,duplicate:true,points:p.points,kills:p.kills});
+   const now=Date.now();
+   if(now-p.last_award_ms<1100)return boardJson({error:"Score update rate limited",retryAfterMs:1500},429);
+   this.sql.exec("INSERT INTO awarded_kills(token,event_id,animal) VALUES(?,?,?)",token,eventId,animal);
+   this.sql.exec("UPDATE players SET points=points+?,kills=kills+1,last_award_ms=? WHERE token=?",SCORE_BY_ANIMAL[animal],now,token);
+   return boardJson({ok:true,points:p.points+SCORE_BY_ANIMAL[animal],kills:p.kills+1,awarded:SCORE_BY_ANIMAL[animal]});
+  }catch(e){console.error("Leaderboard failed",e);return boardJson({error:"Leaderboard service unavailable"},503)}
+ }
+}
+
 // Dream Games — Cloudflare Worker. Public channel analysis uses a server-side YouTube Data API key.
 function apiJson(data, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": status === 200 ? "public, max-age=300" : "no-store", "X-Content-Type-Options": "nosniff" } });
@@ -75,6 +138,14 @@ async function channelAnalysis(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/leaderboard" || url.pathname === "/leaderboard/") {
+      if (!["GET","HEAD"].includes(request.method)) return boardJson({error:"Method not allowed"},405);
+      return env.ASSETS.fetch(new Request(new URL("/leaderboard.html",url),request));
+    }
+    if (url.pathname.startsWith("/api/leaderboard/")) {
+      if (!env.LEADERBOARD) return boardJson({error:"Leaderboard storage not configured"},503);
+      return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1")).fetch(request);
+    }
     if (url.pathname === "/") return Response.redirect(new URL("/login", url).href, 302);
     if (url.pathname === "/home" || url.pathname === "/home/") {
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });

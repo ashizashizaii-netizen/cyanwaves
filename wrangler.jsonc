@@ -2,6 +2,33 @@
   "name": "cyanwaves",
   "compatibility_date": "2026-12-04",
   "main": "src/worker.js",
-  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/", "/home", "/home/", "/login", "/login/", "/api/*"] },
-  "previews": {}
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/",
+      "/home",
+      "/home/",
+      "/login",
+      "/login/",
+      "/api/*"
+    ]
+  },
+  "previews": {},
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LEADERBOARD",
+        "class_name": "LeaderboardStore"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "leaderboard-v1",
+      "new_sqlite_classes": [
+        "LeaderboardStore"
+      ]
+    }
+  ]
 }
