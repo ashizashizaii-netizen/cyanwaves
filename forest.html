@@ -716,7 +716,7 @@ function playAssetAnimation(groups,name){
   const chosen=candidates.map(word=>groups.find(g=>g.name.toLowerCase()===word)||groups.find(g=>g.name.toLowerCase().includes(word))).find(Boolean)||groups.find(g=>/idle|walk|run/i.test(g.name))||groups[0];
   if(!chosen)return;
   for(const g of groups)if(g!==chosen&&g.isPlaying)g.stop();
-  if(!chosen.isPlaying)chosen.start(true);
+  if(!chosen.isPlaying)chosen.start(name!=='attack');
   chosen.speedRatio=name==='run'?1.35:name==='walk'?.9:1;
 }
 async function prepareAnimals(){await Promise.all([0,1,2,3].map(async type=>{try{const url=animalAssets[type];const container=await BABYLON.SceneLoader.LoadAssetContainerAsync('',''+url,scene);animalTemplates.set(type,container);animalAssetStatus[type]='ready'}catch(err){animalAssetStatus[type]='fallback';console.warn('GLB animal fallback',type,err)}}))}
