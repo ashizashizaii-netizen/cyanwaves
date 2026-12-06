@@ -14,7 +14,9 @@
       "/api/*",
       "/auth/*",
       "/leaderboard",
-      "/leaderboard/"
+      "/leaderboard/",
+      "/profile",
+      "/profile/"
     ]
   },
   "previews": {},
