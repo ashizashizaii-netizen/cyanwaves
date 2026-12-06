@@ -50,6 +50,18 @@ body{color:#f7f3ff;background:radial-gradient(ellipse at 50% -18%,#382050 0,#141
 .lb-toast{color:#f3d4ff;font-size:12px;min-height:20px;margin:8px 0}
 .bottom-nav .active{color:white}
 @media(max-width:600px){.lb-shell{padding-top:92px}.lb-top{align-items:start}.lb-title{font-size:40px}.lb-refresh{padding:10px 12px}.lb-feature{padding:19px 12px}.lb-podium{gap:6px;margin-top:22px;min-height:168px}.lb-champion{padding:12px 4px;min-height:114px}.lb-champion.first{min-height:164px}.lb-champion.second{min-height:134px}.lb-row{padding:15px 13px;grid-template-columns:33px 1fr auto;gap:9px}.lb-score{font-size:13px}.lb-nameform button{padding:0 13px}}
+
+/* Small premium live-browser counter, placed above the podium. */
+.lb-presence{display:flex;align-items:center;gap:13px;max-width:310px;min-height:88px;margin:1px 0 22px auto;padding:13px 18px;border:1px solid #45404e;border-radius:18px;background:linear-gradient(125deg,#0b0b11,#19141f 76%,#14131c);box-shadow:0 12px 28px #0006,inset 0 1px #ffffff0a}
+.lb-presence-icon{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:13px;background:linear-gradient(150deg,#1a3027,#0e1d1b);border:1px solid #37644b;color:#76dca1;font-size:23px;font-weight:900}
+.lb-presence-icon:after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;background:#46d98a;border-radius:50%;box-shadow:0 0 9px #46d98a}
+.lb-presence-copy{min-width:0;flex:1}
+.lb-presence-label{font-size:10px;letter-spacing:.16em;font-weight:850;color:#b9d8c7}
+.lb-presence-readout{display:flex;align-items:baseline;gap:7px;margin:2px 0 1px}
+.lb-presence-number{font-size:29px;line-height:1.08;letter-spacing:-.045em;color:#fff;font-weight:900;font-variant-numeric:tabular-nums}
+.lb-presence-unit{font-size:12px;color:#b9acbf;font-weight:700}
+.lb-presence-hint{font-size:10px;color:#a8a4b2;line-height:1.4}
+@media(max-width:600px){.lb-presence{min-height:79px;max-width:100%;margin:0 0 17px auto;padding:11px 15px}.lb-presence-number{font-size:27px}.lb-presence-icon{width:38px;height:38px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -60,6 +72,14 @@ body{color:#f7f3ff;background:radial-gradient(ellipse at 50% -18%,#382050 0,#141
   <div><div class="lb-eyebrow">DREAM GAMES · PLAYER RANKINGS</div><h1 class="lb-title">Leaderboard</h1><div class="lb-desc">Forest Survival 3D · Ranked by total points earned</div></div>
   <button id="refresh" class="lb-refresh" type="button">↻ Refresh</button>
  </div>
+ <section class="lb-presence" aria-label="Approximate active browsers on Dream Games">
+  <div class="lb-presence-icon" aria-hidden="true">◉</div>
+  <div class="lb-presence-copy">
+   <div class="lb-presence-label">ONLINE NOW</div>
+   <div class="lb-presence-readout"><span class="lb-presence-number" id="onlineCount" aria-live="polite">—</span><span class="lb-presence-unit">visitors</span></div>
+   <div class="lb-presence-hint" id="onlineInfo">Active browsers · last 2 min</div>
+  </div>
+ </section>
  <section class="lb-feature" aria-labelledby="leaders-heading"><div class="lb-feature-head"><span id="leaders-heading">★ Top Survivors</span><span class="lb-season">ALL TIME</span></div><div class="lb-podium" id="podium"><div class="lb-empty">Loading rankings...</div></div></section>
  <h2 class="lb-section-title">Top 50 Players</h2><div class="lb-rows" id="ranking"><div class="lb-status">Loading real player scores...</div></div>
  <section class="lb-own" aria-label="Your leaderboard standing">
@@ -148,4 +168,5 @@ $('profile').addEventListener('click',e=>{e.preventDefault();showMessage('Full p
 if(initialName)join(initialName,true);
 refreshBoard();setInterval(()=>{if(!document.hidden)refreshBoard()},30000);
 </script>
+<script src="/presence.js" defer></script>
 </body></html>

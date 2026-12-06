@@ -16,10 +16,35 @@ export class LeaderboardStore extends DurableObject {
   this.sql.exec("CREATE TABLE IF NOT EXISTS players (token TEXT PRIMARY KEY,name TEXT NOT NULL,points INTEGER NOT NULL DEFAULT 0,kills INTEGER NOT NULL DEFAULT 0,created_ms INTEGER NOT NULL,last_award_ms INTEGER NOT NULL DEFAULT 0)");
   this.sql.exec("CREATE TABLE IF NOT EXISTS awarded_kills (token TEXT NOT NULL,event_id TEXT NOT NULL,animal INTEGER NOT NULL,PRIMARY KEY (token,event_id))");
   this.sql.exec("CREATE INDEX IF NOT EXISTS players_rank ON players(points DESC,kills DESC)");
+  // Website-wide anonymous active-browser tracking; no names or IPs recorded.
+  this.sql.exec("CREATE TABLE IF NOT EXISTS active_visitors (visitor_id TEXT PRIMARY KEY,last_seen_ms INTEGER NOT NULL)");
+  this.lastPresenceCleanup=0;
  }
  async fetch(request){
   const path=new URL(request.url).pathname;
   try{
+   if(path==="/api/presence"){
+    const now=Date.now(),windowMs=120000;
+    if(request.method==="POST"){
+     const origin=request.headers.get("Origin");
+     if(origin&&origin!==new URL(request.url).origin)return boardJson({error:"Cross-origin request rejected"},403);
+     if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);
+     const body=await request.text();
+     if(body.length>256)return boardJson({error:"Request too large"},413);
+     let data;try{data=JSON.parse(body)}catch{return boardJson({error:"Invalid JSON"},400)}
+     const id=data?.id;
+     if(typeof id!=="string"||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return boardJson({error:"Invalid browser session"},400);
+     this.sql.exec("INSERT INTO active_visitors(visitor_id,last_seen_ms) VALUES(?,?) ON CONFLICT(visitor_id) DO UPDATE SET last_seen_ms=excluded.last_seen_ms",id,now);
+     if(now-this.lastPresenceCleanup>600000){
+      this.sql.exec("DELETE FROM active_visitors WHERE last_seen_ms<?",now-3600000);
+      this.lastPresenceCleanup=now;
+     }
+    }else if(request.method!=="GET"){
+     return boardJson({error:"Method not allowed"},405);
+    }
+    const count=this.sql.exec("SELECT COUNT(*) AS total FROM active_visitors WHERE last_seen_ms>=?",now-windowMs).one().total;
+    return boardJson({online:Number(count)||0,windowSeconds:120});
+   }
    if(path==="/api/leaderboard/top"){
     if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
     const rows=this.sql.exec("SELECT name,points,kills FROM players WHERE points>0 ORDER BY points DESC,kills DESC,created_ms ASC,token ASC LIMIT 50").toArray();
@@ -142,7 +167,7 @@ export default {
       if (!["GET","HEAD"].includes(request.method)) return boardJson({error:"Method not allowed"},405);
       return env.ASSETS.fetch(new Request(new URL("/leaderboard",url),request));
     }
-    if (url.pathname.startsWith("/api/leaderboard/")) {
+    if (url.pathname === "/api/presence" || url.pathname.startsWith("/api/leaderboard/")) {
       if (!env.LEADERBOARD) return boardJson({error:"Leaderboard storage not configured"},503);
       return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1")).fetch(request);
     }
