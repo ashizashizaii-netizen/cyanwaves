@@ -12,6 +12,7 @@
       "/login",
       "/login/",
       "/api/*",
+      "/auth/*",
       "/leaderboard",
       "/leaderboard/"
     ]
