@@ -314,13 +314,13 @@ const authError=(message,status=400)=>new Response(message,{status,headers:{"Cac
 async function googleAuth(request,env,url){
  if(request.method!=="GET")return authError("Method not allowed",405);
  if(url.origin!==OAUTH_ORIGIN)return authError("Use the production website.");
- if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)return authError("Google sign-in is awaiting server configuration.",503);
+ if(!env.GOOGLE_CLIENT_ID?.trim()||!env.GOOGLE_CLIENT_SECRET?.trim())return authError("Google sign-in is temporarily unavailable. The site administrator must restore the Google OAuth configuration. Continue as Guest remains available.",503);
  if(url.pathname==="/auth/google"){
   const state=randomAuth(), verifier=randomAuth();
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier));
   const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
   const target=new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  for(const [k,v] of Object.entries({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:OAUTH_CALLBACK,response_type:"code",scope:"openid email profile",state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}))target.searchParams.set(k,v);
+  for(const [k,v] of Object.entries({client_id:env.GOOGLE_CLIENT_ID.trim(),redirect_uri:OAUTH_CALLBACK,response_type:"code",scope:"openid email profile",state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}))target.searchParams.set(k,v);
   const h=new Headers({Location:target.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
   h.append("Set-Cookie",authCookie("__Host-google_state",state,600));h.append("Set-Cookie",authCookie("__Host-google_pkce",verifier,600));
   return new Response(null,{status:302,headers:h});
@@ -330,7 +330,7 @@ async function googleAuth(request,env,url){
  const clear=[authCookie("__Host-google_state","",0),authCookie("__Host-google_pkce","",0)];
  if(url.searchParams.has("error")||!url.searchParams.get("code"))return authRedirect("/login?google=cancelled",clear);
  try{
-  const token=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code:url.searchParams.get("code"),client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:OAUTH_CALLBACK,grant_type:"authorization_code",code_verifier:verifier})});
+  const token=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code:url.searchParams.get("code"),client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET.trim(),redirect_uri:OAUTH_CALLBACK,grant_type:"authorization_code",code_verifier:verifier})});
   if(!token.ok)return authRedirect("/login?google=failed",clear);
   const data=await token.json();
   if(!data.access_token)return authRedirect("/login?google=failed",clear);
@@ -417,6 +417,12 @@ export default {
       const res=await store.fetch("https://internal/auth-session",{method:logout?"DELETE":method==="PUT"?"PATCH":"POST",body:JSON.stringify({ ...data,session,profileRead:method==="GET"})});
       if(logout&&res.ok){const h=new Headers(res.headers);h.append("Set-Cookie",authCookie("__Host-dream_session","",0));return new Response(res.body,{status:res.status,headers:h});}
       return res;
+    }
+    if (url.pathname === "/api/auth/status") {
+      if (request.method !== "GET") return new Response("Method not allowed", {status:405});
+      const clientId = typeof env.GOOGLE_CLIENT_ID === "string" && env.GOOGLE_CLIENT_ID.trim().length > 0;
+      const clientSecret = typeof env.GOOGLE_CLIENT_SECRET === "string" && env.GOOGLE_CLIENT_SECRET.trim().length > 0;
+      return new Response(JSON.stringify({configured:clientId&&clientSecret,clientId,clientSecret}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
     }
     if (url.pathname === "/api/auth/me") {
       const session=cookie(request,"__Host-dream_session");
