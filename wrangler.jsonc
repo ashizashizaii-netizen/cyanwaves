@@ -16,7 +16,9 @@
       "/leaderboard",
       "/leaderboard/",
       "/profile",
-      "/profile/"
+      "/profile/",
+      "/profile-edit",
+      "/profile-edit/"
     ]
   },
   "previews": {},
