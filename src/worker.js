@@ -55,15 +55,27 @@ export class LeaderboardStore extends DurableObject {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_profiles(actor TEXT PRIMARY KEY,public_id TEXT NOT NULL UNIQUE,name TEXT NOT NULL,about TEXT NOT NULL DEFAULT '',photo TEXT NOT NULL DEFAULT '')");
     sql.exec("CREATE TABLE IF NOT EXISTS chat_reactions(actor TEXT NOT NULL,target TEXT NOT NULL,kind TEXT NOT NULL,PRIMARY KEY(actor,target,kind))");
     sql.exec("CREATE INDEX IF NOT EXISTS chat_reactions_target ON chat_reactions(target,kind)");
+    sql.exec("CREATE TABLE IF NOT EXISTS chat_avatar_versions(actor TEXT PRIMARY KEY,version TEXT NOT NULL)");
     const data=await request.json(),actor=data.actor;
     if(!/^[a-f0-9]{64}$/.test(actor||""))return boardJson({error:"Chat session required"},401);
 
+    if(data.op==="avatar"){
+      if(!/^[a-f0-9]{24}$/.test(data.target||""))return boardJson({error:"Invalid profile"},400);
+      const p=sql.exec("SELECT photo FROM chat_profiles WHERE public_id=?",data.target).toArray()[0];
+      if(!p?.photo||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.photo))return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
+      try{const bytes=Uint8Array.from(atob(p.photo.slice(23)),x=>x.charCodeAt(0));
+       if(bytes[0]!==255||bytes[1]!==216)return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
+       return new Response(bytes,{headers:{"Content-Type":"image/jpeg","Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"}});
+      }catch{return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});}
+    }
     const savePublic=(allowNew)=>{
       const n=boardName(data.name);if(!n)return false;
       const about=typeof data.about==="string"?data.about.slice(0,240):"";
       const photo=typeof data.photo==="string"&&data.photo.length<=90000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.photo)?data.photo:"";
+      const before=sql.exec("SELECT photo FROM chat_profiles WHERE actor=?",actor).toArray()[0];
       if(allowNew)sql.exec("INSERT INTO chat_profiles(actor,public_id,name,about,photo) VALUES(?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET name=excluded.name,about=excluded.about,photo=excluded.photo",actor,actor.slice(0,24),n,about,photo);
       else sql.exec("UPDATE chat_profiles SET name=?,about=?,photo=? WHERE actor=?",n,about,photo,actor);
+      if((allowNew||before)&&(!before||before.photo!==photo))sql.exec("INSERT INTO chat_avatar_versions(actor,version) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET version=excluded.version",actor,crypto.randomUUID());
       return true;
     };
     const card=(target)=>{
@@ -99,8 +111,8 @@ export class LeaderboardStore extends DurableObject {
       return boardJson(card(target));
     }
     if(data.op==="read"){
-      const rows=sql.exec("SELECT m.id,m.author,COALESCE(p.name,m.name) AS name,m.body,m.created FROM chat_messages m LEFT JOIN chat_profiles p ON p.actor=m.author WHERE m.created>=? ORDER BY m.id DESC LIMIT 100",now-7*86400000).toArray().reverse();
-      return boardJson({messages:rows.map(m=>({id:m.id,name:m.name,body:m.body,created:m.created,mine:m.author===actor,author:m.author.slice(0,24)}))});
+      const rows=sql.exec("SELECT m.id,m.author,COALESCE(p.name,m.name) AS name,m.body,m.created,CASE WHEN p.photo IS NOT NULL AND p.photo<>'' THEN COALESCE(v.version,'legacy') ELSE NULL END AS avatar_version FROM chat_messages m LEFT JOIN chat_profiles p ON p.actor=m.author LEFT JOIN chat_avatar_versions v ON v.actor=m.author WHERE m.created>=? ORDER BY m.id DESC LIMIT 100",now-7*86400000).toArray().reverse();
+      return boardJson({messages:rows.map(m=>({id:m.id,name:m.name,body:m.body,created:m.created,mine:m.author===actor,author:m.author.slice(0,24),avatarVersion:m.avatar_version||null}))});
     }
     if(data.op==="moderate"){
       if(data.action==="reports")return boardJson({reports:sql.exec("SELECT r.message_id,r.reason,r.created,m.name,m.body FROM chat_reports r JOIN chat_messages m ON m.id=r.message_id ORDER BY r.created DESC LIMIT 100").toArray()});
@@ -394,6 +406,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
+    if(url.pathname==="/api/chat/avatar"){
+      if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
+      const target=url.searchParams.get("id");if(!/^[a-f0-9]{24}$/.test(target||""))return boardJson({error:"Invalid profile"},400);
+      if(!env.LEADERBOARD)return boardJson({error:"Chat unavailable"},503);
+      return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op:"avatar",actor:"0".repeat(64),target})});
+    }
     if (["/api/chat","/api/chat/report","/api/chat/moderate","/api/chat/social/me","/api/chat/social/card","/api/chat/social/react","/api/chat/social/sync"].includes(url.pathname))return publicChat(request,env,url);
     if (url.pathname === "/chat" || url.pathname === "/chat/"){
       if(!["GET","HEAD"].includes(request.method))return boardJson({error:"Method not allowed"},405);
