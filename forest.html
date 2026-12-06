@@ -276,10 +276,18 @@ function animateSwordBones(now){
   for(const [name,x,y,z] of specs){
     const joint=heroCombatJoints?.[name];if(!joint)continue;
     const node=joint.node;
-    const base=combatRestPose.get(node);
-    if(!base)continue;
-    // Use a stable rest pose: never accumulate combat rotation every frame.
-    node.rotationQuaternion=base.multiply(BABYLON.Quaternion.FromEulerAngles(x,y,z));
+    const rest=combatRestPose.get(node);
+    if(!rest)continue;
+    // Keep the GLB's animated walk rotations. Previously overwriting the arm
+    // joints with rest pose every frame erased the native walking arm swing.
+    const walking=!attacking&&!pickupTarget&&moveSpeed>0.35;
+    const animated=walking&&node.rotationQuaternion?node.rotationQuaternion.clone():rest;
+    const stride=Math.sin(walkPhase);
+    const blend=walking?Math.min(1,moveSpeed/3.5):0;
+    // Opposite arm/leg rhythm; sword hand has a shorter, controlled swing.
+    const extra=name==='leftUpper'?-stride*.22*blend:
+      name==='rightUpper'?stride*.10*blend:0;
+    node.rotationQuaternion=animated.multiply(BABYLON.Quaternion.FromEulerAngles(x+extra,y,z));
   }
   // The sword's grip now follows the ACTUAL animated right-hand coordinates
   // every render frame, including idle, walking, running and cutting.
