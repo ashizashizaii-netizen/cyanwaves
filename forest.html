@@ -955,6 +955,59 @@ if(heroWeapon){
   heroWeapon.rotation.z=BABYLON.Scalar.Lerp(heroWeapon.rotation.z,pose[6],Math.min(1,dt*25));
   // Sword grip positioning is handled after skeleton animations.
 }
-rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisual?0:attackSwing),Math.min(1,dt*18));rightArm.rotation.z=BABYLON.Scalar.Lerp(rightArm.rotation.z,!heroVisual&&inAttack?(attackStyle===0?1:attackStyle===1?-1:.4)*arc:0,Math.min(1,dt*16));torso.rotation.y=BABYLON.Scalar.Lerp(torso.rotation.y,inAttack?(attackStyle===1?-.4:.4)*arc:0,Math.min(1,dt*12));torso.rotation.z=Math.sin(walkPhase)*.025*moveBlend;torso.position.y=1.87+Math.abs(Math.sin(walkPhase))*.055*moveBlend;head.rotation.y=Math.sin(walkPhase*.5)*.035*moveBlend;if(!inAttack)attackVictim=null;applyCameraLook(dt);camera.fov=BABYLON.Scalar.Lerp(camera.fov,sprinting?.90:.86,1-Math.exp(-dt*4));if(player.position.z>=119){dead=true;$('overTitle').textContent='Forest Escaped!';$('overInfo').textContent='The lost explorer survived the forest and reached safety. Your points are saved.';$('continue').disabled=true;$('over').classList.add('show')}for(const e of enemies){const dist=BABYLON.Vector3.Distance(player.position,e.node.position);e.t-=dt;e.attack-=dt;const hostile=e.type>0,alertRadius=hostile?12+e.type*3:11;let mode='idle',speed=0;if(dist<alertRadius){if(hostile){mode='run';speed=2.4+e.type*.55;if(!e.alerted){e.alerted=true;if(dist<9)tell(animalTypes[e.type].name+' spotted you! Prepare to fight.')}const direction=player.position.subtract(e.node.position);direction.y=0;direction.normalize();e.dir=Math.atan2(direction.x,direction.z)}else{mode='run';speed=4.2;const away=e.node.position.subtract(player.position);away.y=0;away.normalize();e.dir=Math.atan2(away.x,away.z)}}else{e.alerted=false;if(e.t<=0){e.dir=rand()*Math.PI*2;e.t=1+rand()*4;e.mode=rand()<.28?'idle':rand()<.7?'walk':'run'}mode=e.mode||'walk';speed=mode==='idle'?0:mode==='run'?3.3:.9}if(hostile&&dist<e.bodyLength+.85){speed=0;mode='attack';if(e.attack<=0&&!e.attackActive)beginAnimalAttack(e)}if(e.attackActive){speed=0;mode='attack'}updateAnimalAttack(e,dt,dist);if(e.importedModel&&!e.attackActive)animalAttackPose(e,dt);e.speed=BABYLON.Scalar.Lerp(e.speed,speed,Math.min(1,dt*4));const nx=e.node.position.x+Math.sin(e.dir)*e.speed*dt,nz=e.node.position.z+Math.cos(e.dir)*e.speed*dt;e.node.position.x=Math.max(-117,Math.min(117,nx));e.node.position.z=Math.max(-117,Math.min(117,nz));e.node.position.y=terrainHeight(e.node.position.x,e.node.position.z);e.node.rotation.y=BABYLON.Scalar.LerpAngle?BABYLON.Scalar.LerpAngle(e.node.rotation.y,e.dir,Math.min(1,dt*6)):e.dir;e.phase+=dt*(mode==='run'?11:mode==='walk'?5:2);e.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(e.phase+(i%2===Math.floor(i/2)?0:Math.PI))*(mode==='run'?.65:mode==='walk'?.32:0));if(e.importedAnimation&&mode!==e.lastAnimation&&!e.attackActive){playAssetAnimation(e.importedAnimation,mode==='attack'?'attack':mode==='idle'?'idle':mode==='run'?'run':'walk');e.lastAnimation=mode}}resolveAnimalCrowding();for(const e of enemies)e.node.position.y=terrainHeight(e.node.position.x,e.node.position.z);resolveForestCollision(player.position,.46);player.position.y=terrainHeight(player.position.x,player.position.z);for(let i=orangeParticles.length-1;i>=0;i--){const p=orangeParticles[i];p.life-=dt;p.velocity.y-=dt*9;p.mesh.position.addInPlace(p.velocity.scale(dt));p.mesh.scaling.scaleInPlace(Math.max(.6,1-dt*2));if(p.life<=0){p.mesh.dispose();orangeParticles.splice(i,1)}}}const aimedAt=getAimedAnimal();$('aimCrosshair').classList.toggle('ready',!!aimedAt&&BABYLON.Vector3.Distance(player.position,aimedAt.node.position)<=swordReach(aimedAt));scene.render()});(scene.onAfterAnimationsObservable||scene.onBeforeRenderObservable).add(()=>animateSwordBones(performance.now()));
+rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisual?0:attackSwing),Math.min(1,dt*18));rightArm.rotation.z=BABYLON.Scalar.Lerp(rightArm.rotation.z,!heroVisual&&inAttack?(attackStyle===0?1:attackStyle===1?-1:.4)*arc:0,Math.min(1,dt*16));torso.rotation.y=BABYLON.Scalar.Lerp(torso.rotation.y,inAttack?(attackStyle===1?-.4:.4)*arc:0,Math.min(1,dt*12));torso.rotation.z=Math.sin(walkPhase)*.025*moveBlend;torso.position.y=1.87+Math.abs(Math.sin(walkPhase))*.055*moveBlend;head.rotation.y=Math.sin(walkPhase*.5)*.035*moveBlend;if(!inAttack)attackVictim=null;applyCameraLook(dt);camera.fov=BABYLON.Scalar.Lerp(camera.fov,sprinting?.90:.86,1-Math.exp(-dt*4));if(player.position.z>=119){dead=true;$('overTitle').textContent='Forest Escaped!';$('overInfo').textContent='The lost explorer survived the forest and reached safety. Your points are saved.';$('continue').disabled=true;$('over').classList.add('show')}for(const e of enemies){
+ const dx=player.position.x-e.node.position.x,dz=player.position.z-e.node.position.z;
+ const dist=Math.hypot(dx,dz),hostile=e.type>0,alertRadius=[10,15,19,23][e.type];
+ e.t-=dt;e.attack-=dt;e.aiClock=(e.aiClock||0)-dt;
+ let mode='idle',speed=0;
+ if(dist<alertRadius&&!dead){
+   e.alerted=true;
+   const toward=Math.atan2(dx,dz),away=toward+Math.PI;
+   if(!hostile){
+     e.aiState='flee';e.dir=away+Math.sin(e.phase*.37)*.32;
+     mode='run';speed=4.3;
+   }else{
+     if(e.aiClock<=0){
+       e.aiClock=dist>12?.45:.16;
+       if(e.type===1)e.aiState=dist<e.bodyLength+1.2?'strike':'chase';
+       else if(e.type===2){
+         e.aiState=dist>5&&dist<13&&Math.random()<.35?'flank':dist<3?'strike':'chase';
+         e.flankSide=e.flankSide||(Math.random()<.5?-1:1);
+       }else{
+         e.aiState=dist>4&&dist<15&&Math.random()<.48?'flank':dist<3.6?'strike':'chase';
+         e.flankSide=Math.random()<.12?(e.flankSide||1)*-1:(e.flankSide||1);
+       }
+     }
+     if(e.aiState==='flank'){
+       e.dir=toward+(e.flankSide||1)*(e.type===3?1.05:.75);
+       mode='run';speed=e.type===3?3.85:3.65;
+     }else{e.dir=toward;mode='run';speed=[0,2.65,3.75,4.15][e.type]}
+     if(dist<e.bodyLength+[0,1.05,1.25,1.35][e.type]){
+       speed=0;mode='attack';
+       if(e.attack<=0&&!e.attackActive){
+         beginAnimalAttack(e);
+         e.attack+=e.type===1?.75:e.type===2?.30:.18;
+       }
+     }
+     if(dist<9&&!e.warned){e.warned=true;tell(animalTypes[e.type].name+' spotted you! Prepare to fight.')}
+   }
+ }else{
+   e.alerted=false;e.warned=false;e.aiState='roam';
+   if(e.t<=0){e.dir=rand()*Math.PI*2;e.t=1+rand()*4;e.mode=rand()<.28?'idle':rand()<.7?'walk':'run'}
+   mode=e.mode||'walk';speed=mode==='idle'?0:mode==='run'?2.7:.9;
+ }
+ if(e.attackActive){speed=0;mode='attack'}
+ updateAnimalAttack(e,dt,dist);
+ if(e.importedModel&&!e.attackActive)animalAttackPose(e,dt);
+ e.speed=BABYLON.Scalar.Lerp(e.speed,speed,Math.min(1,dt*4));
+ const nx=e.node.position.x+Math.sin(e.dir)*e.speed*dt,nz=e.node.position.z+Math.cos(e.dir)*e.speed*dt;
+ e.node.position.x=Math.max(-117,Math.min(117,nx));e.node.position.z=Math.max(-117,Math.min(117,nz));
+ e.node.position.y=terrainHeight(e.node.position.x,e.node.position.z);
+ e.node.rotation.y=BABYLON.Scalar.LerpAngle?BABYLON.Scalar.LerpAngle(e.node.rotation.y,e.dir,Math.min(1,dt*6)):e.dir;
+ e.phase+=dt*(mode==='run'?11:mode==='walk'?5:2);
+ e.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(e.phase+(i%2===Math.floor(i/2)?0:Math.PI))*(mode==='run'?.65:mode==='walk'?.32:0));
+ if(e.importedAnimation&&mode!==e.lastAnimation&&!e.attackActive){playAssetAnimation(e.importedAnimation,mode==='attack'?'attack':mode==='idle'?'idle':mode==='run'?'run':'walk');e.lastAnimation=mode}
+}
+resolveAnimalCrowding();for(const e of enemies)e.node.position.y=terrainHeight(e.node.position.x,e.node.position.z);resolveForestCollision(player.position,.46);player.position.y=terrainHeight(player.position.x,player.position.z);for(let i=orangeParticles.length-1;i>=0;i--){const p=orangeParticles[i];p.life-=dt;p.velocity.y-=dt*9;p.mesh.position.addInPlace(p.velocity.scale(dt));p.mesh.scaling.scaleInPlace(Math.max(.6,1-dt*2));if(p.life<=0){p.mesh.dispose();orangeParticles.splice(i,1)}}}const aimedAt=getAimedAnimal();$('aimCrosshair').classList.toggle('ready',!!aimedAt&&BABYLON.Vector3.Distance(player.position,aimedAt.node.position)<=swordReach(aimedAt));scene.render()});(scene.onAfterAnimationsObservable||scene.onBeforeRenderObservable).add(()=>animateSwordBones(performance.now()));
 window.addEventListener('resize',()=>engine.resize());reset();let loadingFinished=false;const finishLoading=()=>{if(loadingFinished)return;loadingFinished=true;$('loadingBar').style.width='100%';$('loadingText').textContent='Ready';setTimeout(()=>{$('loadingScreen').style.display='none'},350)};$('loadingBar').style.width='55%';$('loadingText').textContent='Loading characters and animals...';Promise.allSettled([prepareHero(),prepareAnimals().then(()=>{for(const e of enemies)attachAnimalAsset(e)})]).then(finishLoading);setTimeout(()=>{if(!loadingFinished){$('loadingText').textContent='Starting with available models...';finishLoading()}},9000)})();
 </script></body></html>
