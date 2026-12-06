@@ -29,3 +29,6 @@
  .hero-content{max-width:67%;left:5%;top:50%}
  .hero h1{font-size:clamp(37px,6.5vw,57px)}
 }
+
+/* Four-tab mobile community navigation */
+.bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr))}.bottom-nav a span svg{display:block;width:25px;height:25px}@media(max-width:600px){.bottom-nav a{font-size:10px}.bottom-nav a span{font-size:24px}}
