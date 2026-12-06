@@ -27,6 +27,48 @@ export class LeaderboardStore extends DurableObject {
  async fetch(request){
   const path=new URL(request.url).pathname;
   try{
+
+   if(path==="/public-chat"){
+    const sql=this.sql,now=Date.now();
+    sql.exec("CREATE TABLE IF NOT EXISTS chat_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,author TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,created INTEGER NOT NULL,nonce TEXT NOT NULL,UNIQUE(author,nonce))");
+    sql.exec("CREATE TABLE IF NOT EXISTS chat_rate(actor TEXT PRIMARY KEY,last INTEGER NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS chat_reports(message_id INTEGER NOT NULL,reporter TEXT NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(message_id,reporter))");
+    const data=await request.json(),actor=data.actor;
+    if(!/^[a-f0-9]{64}$/.test(actor||""))return boardJson({error:"Chat session required"},401);
+    if(data.op==="read"){
+      const rows=sql.exec("SELECT id,author,name,body,created FROM chat_messages WHERE created>=? ORDER BY id DESC LIMIT 100",now-7*86400000).toArray().reverse();
+      return boardJson({messages:rows.map(m=>({id:m.id,name:m.name,body:m.body,created:m.created,mine:m.author===actor,author:m.author.slice(0,24)}))});
+    }
+    if(data.op==="moderate"){
+      if(data.action==="reports")return boardJson({reports:sql.exec("SELECT r.message_id,r.reason,r.created,m.name,m.body FROM chat_reports r JOIN chat_messages m ON m.id=r.message_id ORDER BY r.created DESC LIMIT 100").toArray()});
+      if(data.action==="delete"&&Number.isSafeInteger(data.id)){sql.exec("DELETE FROM chat_messages WHERE id=?",data.id);sql.exec("DELETE FROM chat_reports WHERE message_id=?",data.id);return boardJson({ok:true});}
+      return boardJson({error:"Invalid moderation action"},400);
+    }
+    if(data.op==="report"){
+      if(!Number.isSafeInteger(data.id)||!["spam","harassment","unsafe","other"].includes(data.reason))return boardJson({error:"Invalid report"},400);
+      if(!sql.exec("SELECT 1 FROM chat_messages WHERE id=?",data.id).toArray().length)return boardJson({error:"Message not found"},404);
+      const last=sql.exec("SELECT last FROM chat_rate WHERE actor=?","report:"+actor).toArray()[0];
+      if(last&&now-last.last<3000)return boardJson({error:"Please wait before reporting again"},429);
+      sql.exec("INSERT INTO chat_rate(actor,last) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET last=excluded.last","report:"+actor,now);
+      sql.exec("INSERT OR IGNORE INTO chat_reports(message_id,reporter,reason,created) VALUES(?,?,?,?)",data.id,actor,data.reason,now);
+      return boardJson({ok:true});
+    }
+    if(data.op!=="send")return boardJson({error:"Invalid chat operation"},400);
+    const name=boardName(data.name),body=typeof data.body==="string"?data.body.trim():"",nonce=data.nonce;
+    if(!name||!body||[...body].length>500||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(body)||!/^[-a-zA-Z0-9]{16,64}$/.test(nonce||""))return boardJson({error:"Enter a valid name and message (up to 500 characters)"},400);
+    if(sql.exec("SELECT 1 FROM chat_messages WHERE author=? AND nonce=?",actor,nonce).toArray().length)return boardJson({ok:true});
+    const last=sql.exec("SELECT last FROM chat_rate WHERE actor=?",actor).toArray()[0];
+    const network=typeof data.network==="string"?data.network:"";
+    const net=network?sql.exec("SELECT last FROM chat_rate WHERE actor=?","net:"+network).toArray()[0]:null;
+    if((last&&now-last.last<3000)||(net&&now-net.last<1000))return boardJson({error:"Slow down and try again"},429);
+    sql.exec("INSERT INTO chat_rate(actor,last) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET last=excluded.last",actor,now);
+    if(network)sql.exec("INSERT INTO chat_rate(actor,last) VALUES(?,?) ON CONFLICT(actor) DO UPDATE SET last=excluded.last","net:"+network,now);
+    sql.exec("INSERT INTO chat_messages(author,name,body,created,nonce) VALUES(?,?,?,?,?)",actor,name,body,now,nonce);
+    sql.exec("DELETE FROM chat_messages WHERE created<? OR id <= (SELECT MAX(id)-1000 FROM chat_messages)",now-7*86400000);
+    sql.exec("DELETE FROM chat_reports WHERE message_id NOT IN (SELECT id FROM chat_messages)");
+    sql.exec("DELETE FROM chat_rate WHERE last<?",now-86400000);
+    return boardJson({ok:true});
+   }
    if(path==="/auth-session"){
     const data=await request.json();
     if(!/^[a-f0-9]{64}$/.test(data.session||""))return boardJson({error:"Invalid session"},400);
@@ -49,6 +91,7 @@ export class LeaderboardStore extends DurableObject {
         await this.authStorage.put(key,{name,about,photo});
       }
       const profile=await this.authStorage.get(key);
+      if(data.chatIdentity===true&&request.method==="POST")return boardJson({chatId:user.sub,name:boardName(profile?.name)||boardName([...user.name].slice(0,30).join(""))||"Player"});
       return boardJson({profile:profile||{name:[...user.name].slice(0,30).join(""),about:"",photo:""},email:user.email});
     }
     if(request.method==="DELETE"){
@@ -239,10 +282,42 @@ async function googleAuth(request,env,url){
  }catch{return authRedirect("/login?google=failed",clear);}
 }
 
+
+async function chatHash(value){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,"0")).join("");}
+async function publicChat(request,env,url){
+ if(!env.LEADERBOARD)return boardJson({error:"Chat unavailable"},503);
+ const method=request.method,admin=url.pathname.endsWith("/moderate");
+ if(!["GET","POST"].includes(method)||admin&&method!=="POST")return boardJson({error:"Method not allowed"},405);
+ if(method==="POST"&&!admin&&request.headers.get("Origin")!==url.origin)return boardJson({error:"Cross-origin request rejected"},403);
+ let data={};
+ if(method==="POST"){if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);const raw=await request.text();if(raw.length>5000)return boardJson({error:"Request too large"},413);try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}if(!data||typeof data!=="object")return boardJson({error:"Invalid request"},400);}
+ let guest=cookie(request,"__Host-dream_chat"),fresh=false;
+ if(!/^[a-f0-9]{64}$/.test(guest||"")){if(method!=="GET"&&!admin)return boardJson({error:"Open chat first"},401);guest=randomAuth();fresh=true;}
+ let actor=await chatHash("guest:"+guest),name=data.name;
+ if(admin){if(!env.CHAT_ADMIN_SECRET||request.headers.get("Authorization")!=="Bearer "+env.CHAT_ADMIN_SECRET)return boardJson({error:"Forbidden"},403);return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({actor,op:"moderate",action:data.action,id:data.id})});}
+ const session=cookie(request,"__Host-dream_session");
+ if(session&&/^[a-f0-9]{64}$/.test(session)){
+  const auth=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
+  const res=await auth.fetch("https://internal/auth-session",{method:"POST",body:JSON.stringify({session,chatIdentity:true,profileRead:true})});
+  if(res.ok){const user=await res.json();if(user.chatId){actor=await chatHash("google:"+user.chatId);name=user.name;}}
+  else if(res.status!==401)return boardJson({error:"Account verification failed"},503);
+ }
+ const ip=request.headers.get("CF-Connecting-IP");
+ const network=ip?await chatHash("net:"+Math.floor(Date.now()/86400000)+":"+ip):"";
+ const op=method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
+ const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason})});
+ if(!fresh)return response;const h=new Headers(response.headers);h.append("Set-Cookie",authCookie("__Host-dream_chat",guest,2592000));return new Response(response.body,{status:response.status,headers:h});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
+    if (["/api/chat","/api/chat/report","/api/chat/moderate"].includes(url.pathname))return publicChat(request,env,url);
+    if (url.pathname === "/chat" || url.pathname === "/chat/"){
+      if(!["GET","HEAD"].includes(request.method))return boardJson({error:"Method not allowed"},405);
+      return env.ASSETS.fetch(new Request(new URL("/chat",url),request));
+    }
     if (url.pathname === "/api/profile" || url.pathname === "/api/auth/logout") {
       const logout=url.pathname.endsWith("/logout"), method=request.method;
       if(logout?method!=="POST":!["GET","PUT"].includes(method))return boardJson({error:"Method not allowed"},405);
