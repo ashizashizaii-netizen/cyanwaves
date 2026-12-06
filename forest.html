@@ -559,8 +559,12 @@ const PLAYER_GAIT={
   walk:{speed:3.15,stride:2.05,rate:1},
   run:{speed:6.45,stride:3.45,rate:1}
 };
+const gaitCycleCache=new WeakMap();
 function gaitCycles(group){
   if(!group?.targetedAnimations?.length)return 1;
+  const cached=gaitCycleCache.get(group);
+  if(cached!==undefined)return cached;
+  const estimate=()=>{
   const leg=group.targetedAnimations.find(entry=>
     /(?:upperleg|thigh|upleg).*(?:l|left)$/i.test(String(entry.target?.name||''))&&
     entry.animation?.targetProperty==='rotationQuaternion');
@@ -582,6 +586,10 @@ function gaitCycles(group){
     }
   }
   return Math.max(1,Math.min(4,peaks));
+  };
+  const value=estimate();
+  gaitCycleCache.set(group,value);
+  return value;
 }
 function calibrateGait(groups){
   // Blend on a switch rather than snapping instantly to the first keyframe.
@@ -996,11 +1004,16 @@ function animalAttackPose(e,dt){
  visual.rotation.x=BABYLON.Scalar.Lerp(visual.rotation.x,lean*wave+anticipation+gait*.018,smooth);
  visual.rotation.z=BABYLON.Scalar.Lerp(visual.rotation.z,targetX+sway,smooth);
 }
+const clipLengthCache=new WeakMap();
 function animationClipSeconds(group){
-  const track=group?.targetedAnimations?.find(t=>t.animation?.framePerSecond>0);
-  if(!group||!track)return 0;
-  const seconds=(group.to-group.from)/track.animation.framePerSecond;
-  return Number.isFinite(seconds)&&seconds>.05&&seconds<20?seconds:0;
+  if(!group)return 0;
+  const cached=clipLengthCache.get(group);
+  if(cached!==undefined)return cached;
+  const track=group.targetedAnimations?.find(t=>t.animation?.framePerSecond>0);
+  const seconds=track?(group.to-group.from)/track.animation.framePerSecond:0;
+  const value=Number.isFinite(seconds)&&seconds>.05&&seconds<20?seconds:0;
+  clipLengthCache.set(group,value);
+  return value;
 }
 const ANIMAL_STRIDE={
  walk:[.95,1.25,1.45,1.50],
