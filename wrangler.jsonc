@@ -18,7 +18,9 @@
       "/profile",
       "/profile/",
       "/profile-edit",
-      "/profile-edit/"
+      "/profile-edit/",
+      "/chat",
+      "/chat/"
     ]
   },
   "previews": {},
