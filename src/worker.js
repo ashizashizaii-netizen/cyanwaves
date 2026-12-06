@@ -1,4 +1,4 @@
-// Dream Show Studio — Cloudflare Worker. Public channel analysis uses a server-side YouTube Data API key.
+// Dream Games — Cloudflare Worker. Public channel analysis uses a server-side YouTube Data API key.
 function apiJson(data, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": status === 200 ? "public, max-age=300" : "no-store", "X-Content-Type-Options": "nosniff" } });
 }
