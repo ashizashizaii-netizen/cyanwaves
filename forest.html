@@ -220,7 +220,16 @@ const sphere=(name,diameter,material,parent,y=0)=>{let m=BABYLON.MeshBuilder.Cre
 // Keep the built-in full-body mesh as a safe fallback when the CDN fails.
 // Prefer our own Cloudflare route; direct source is used only as a fallback.
 const heroAssetURL='/api/forest-character.glb';
-let heroVisual=null,heroAnimations=[],heroWeapon=null,heroMotion='';
+let heroVisual=null,heroAnimations=[],heroWeapon=null,heroMotion='',heroClips=null;
+// Use explicit clips: first Walk and second-set Jog (mapped to sprint).
+// Duplicate AnimationGroup names make a generic name search unreliable.
+function playHeroAnimation(mode){
+  const selected=heroClips?.[mode];
+  if(!selected)return;
+  for(const group of heroAnimations)if(group!==selected&&group.isPlaying)group.stop();
+  if(!selected.isPlaying){selected.start(true);selected.weight=1}
+  selected.speedRatio=1;
+}
 let heroCombatJoints=null,heroHandTarget=null,heroRigScale=1,swordFallbackMeshes=[],swordModelLoaded=false;
 const combatRestPose=new WeakMap();
 const armPoseCorrections=new WeakMap();
@@ -488,9 +497,15 @@ function enhanceBackpackWalk(group){
   console.info('Enhanced Walk joints:',changed);
 }
 
-    const idle=clip('idle'),walk=clip('walk'),run=clip('run');
+    const exact=type=>animations.filter(g=>g.name.toLowerCase()===type);
+    // The uploaded GLB contains Idle, Walk, Run, Idle, Walk, Jog, Talk.
+    // In the second set the sprint-like clip is named Jog, not Run.
+    const idle=exact('idle')[1]||clip('idle');
+    const walk=exact('walk')[0]||clip('walk');
+    const run=exact('jog')[0]||clip('run');
     if(!idle||!walk||!run)
-      throw Error('3D human is missing an Idle, Walk or Run animation');
+      throw Error('3D human is missing Idle, Walk or sprint-compatible animation');
+    const selectedClips={idle,walk,run};
     enhanceBackpackWalk(walk);
     root=new BABYLON.TransformNode('animated complete explorer',scene);
     // GLB skeletons often have top-level TransformNodes, not Mesh roots.
@@ -522,9 +537,10 @@ function enhanceBackpackWalk(group){
     root.computeWorldMatrix(true);
     fallbackMeshes=player.getChildMeshes().filter(m=>!m.isDescendantOf(root));
     heroAnimations=animations;
-    calibrateGait(animations);
+    heroClips=selectedClips;
+    calibrateGait(animations,heroClips);
     heroMotion='';
-    playAssetAnimation(heroAnimations,'idle');
+    playHeroAnimation('idle');
     heroMotion='idle';
     // Never hide our safe full-body placeholder until the imported
     // 3D human has passed every mesh/animation/position validation.
@@ -546,7 +562,7 @@ function enhanceBackpackWalk(group){
       for(const node of imported.transformNodes||[])if(!node.isDisposed())node.dispose();
       for(const group of imported.animationGroups||[])group.dispose();
     }
-    heroVisual=null;heroWeapon=null;heroAnimations=[];heroMotion='';heroCombatJoints=null;heroHandTarget=null;
+    heroVisual=null;heroWeapon=null;heroAnimations=[];heroMotion='';heroClips=null;heroCombatJoints=null;heroHandTarget=null;
     if($('swordState'))$('swordState').textContent='Sword: built-in fallback';
     console.error('[Forest Survival] FULL BODY MODEL FAILED',String(err),problems);
     if(state)state.textContent='3D Human: unavailable (see browser console)';
@@ -593,13 +609,14 @@ function gaitCycles(group){
   gaitCycleCache.set(group,value);
   return value;
 }
-function calibrateGait(groups){
+function calibrateGait(groups,selected){
   // Blend on a switch rather than snapping instantly to the first keyframe.
   for(const group of groups)for(const track of group.targetedAnimations||[]){
     if(track.animation){track.animation.enableBlending=true;track.animation.blendingSpeed=.10;}
   }
   for(const name of ['walk','run']){
-    const cfg=PLAYER_GAIT[name],group=groups.find(g=>g.name.toLowerCase()===name)||
+    const cfg=PLAYER_GAIT[name],group=selected?.[name]||
+      groups.find(g=>g.name.toLowerCase()===name)||
       groups.find(g=>g.name.toLowerCase().startsWith(name));
     const track=group?.targetedAnimations?.find(t=>t.animation?.framePerSecond>0);
     const fps=track?.animation?.framePerSecond||30;
@@ -623,11 +640,11 @@ function syncHeroAnimation(speed,fast,attacking,dt){
   const desired=moving?(useRun?'run':'walk'):'idle';
   // Ensure the requested animation is actually playing, even after a group
   // was stopped externally or the character model finished loading.
-  const active=heroAnimations.find(g=>g.name.toLowerCase()===desired);
+  const active=heroClips?.[desired];
   if(active&&!active.isPlaying&&desired===heroMotion)heroMotion='';
   if(desired!==heroMotion){
     heroMotion=desired;
-    playAssetAnimation(heroAnimations,desired);
+    playHeroAnimation(desired);
     heroClipPlaybackRate=1;
   }
   const cfg=PLAYER_GAIT[desired];
