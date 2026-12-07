@@ -27,24 +27,72 @@ const player=BABYLON.MeshBuilder.CreateCapsule('player',{height:2,radius:.45},sc
 // Visual-only humanoid rigs: collision capsules remain the movement hitboxes.
 function buildFighter(root,primary,accent){
  root.visibility=0;
- const suit=mat(root.name+'Suit',primary),detail=mat(root.name+'Detail',accent),skin=mat(root.name+'Skin','#d6aa88');
- function part(name,w,h,d,x,y,z,m){
-  const p=BABYLON.MeshBuilder.CreateBox(root.name+name,{width:w,height:h,depth:d},scene);
-  p.parent=root;p.position.set(x,y,z);p.material=m;p.isPickable=false;p.checkCollisions=false;return p;
+ const blue=root.name==='player', prefix=root.name;
+ const palette={team:mat(prefix+'Team',primary),trim:mat(prefix+'Trim',accent),white:mat(prefix+'White','#f5f5f5'),cloth:mat(prefix+'Cloth','#25272d'),pocket:mat(prefix+'Pocket','#383b42'),skin:mat(prefix+'Skin','#f5cba7'),hair:mat(prefix+'Hair','#111827'),eye:mat(prefix+'Eye','#272127'),sole:mat(prefix+'Sole','#e5e7eb')};
+ function pivot(n,parent,x,y,z){const p=new BABYLON.TransformNode(prefix+n,scene);p.parent=parent;p.position.set(x,y,z);return p}
+ function shape(n,parent,x,y,z,w,h,d,m,kind='sphere',rx=0,ry=0,rz=0){
+ const p=kind==='box'?BABYLON.MeshBuilder.CreateBox(prefix+n,{size:1},scene):kind==='cylinder'?BABYLON.MeshBuilder.CreateCylinder(prefix+n,{height:1,diameter:1,tessellation:12},scene):BABYLON.MeshBuilder.CreateSphere(prefix+n,{diameter:1,segments:10},scene);
+ p.parent=parent;p.position.set(x,y,z);p.scaling.set(w,h,d);p.rotation.set(rx,ry,rz);p.material=m;p.isPickable=false;p.checkCollisions=false;return p;
  }
- part('torso',.75,.82,.42,0,.22,0,suit);
- part('vest',.65,.52,.46,0,.25,-.02,detail);
- part('head',.4,.42,.39,0,.91,0,skin);
- part('helmet',.47,.18,.46,0,1.13,0,detail);
- const arms=[],legs=[];
+ const P=palette, S=shape, body=pivot('Body',root,0,-.10,0);
+ // Reference-inspired 1.8 m silhouette, local +Z forward.
+ S('hips',body,0,-.02,0,.39,.24,.29,P.cloth);
+ S('jacket',body,0,.30,0,.48,.55,.32,P.team);
+ S('shirt',body,0,.29,.158,.22,.48,.035,blue?P.white:P.cloth,'box');
+ S('hem',body,0,.055,0,.41,.065,.30,P.trim,'box');
+ S('hood',body,0,.48,-.135,.35,.25,.22,blue?P.white:P.cloth);
  for(const side of [-1,1]){
-  arms.push(part('arm'+side,.23,.76,.26,side*.51,.18,0,suit));
-  legs.push(part('leg'+side,.28,.72,.3,side*.23,-.54,0,detail));
+ S('zip'+side,body,side*.12,.29,.17,.016,.40,.015,P.trim,'box');
+ S('backStripe'+side,body,side*.10,.32,-.163,.055,.29,.018,blue?P.white:P.trim,'box',0,0,side*.65);
  }
- part('weapon',.13,.16,.85,.36,-.1,.48,detail);
- return {arms,legs};
+ const logoMat=mat(prefix+'Logo','#ffffff');
+ const tex=new BABYLON.DynamicTexture(prefix+'Letter',{width:128,height:128},scene,false);
+ const ctx=tex.getContext();ctx.clearRect(0,0,128,128);ctx.fillStyle='#ffffff';ctx.font='bold 100px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(blue?'A':'B',64,66);tex.update();tex.hasAlpha=true;logoMat.diffuseTexture=tex;logoMat.useAlphaFromDiffuseTexture=true;logoMat.backFaceCulling=false;
+ const logo=BABYLON.MeshBuilder.CreatePlane(prefix+'ChestLogo',{size:.10},scene);logo.parent=body;logo.position.set(.15,.40,.185);logo.rotation.y=Math.PI;logo.material=logoMat;logo.isPickable=false;
+ S('neck',body,0,.61,0,.125,.15,.13,P.skin,'cylinder');
+ const head=pivot('Head',body,0,.76,0);
+ S('face',head,0,0,0,.25,.30,.24,P.skin);
+ S('jaw',head,0,-.075,.018,.20,.16,.20,P.skin);
+ S('nose',head,0,-.018,.121,.042,.055,.055,P.skin);
+ S('mouth',head,0,-.072,.116,.075,.012,.012,P.trim);
+ for(const side of [-1,1]){
+ S('ear'+side,head,side*.127,-.015,0,.052,.085,.055,P.skin);
+ S('eyeWhite'+side,head,side*.057,.018,.112,.073,.037,.022,P.white);
+ S('eye'+side,head,side*.057,.018,.125,.029,.033,.013,P.eye);
+ S('brow'+side,head,side*.057,.052,.117,.079,.018,.018,P.hair,'sphere',0,0,side*.12);
+ }
+ S('hairCap',head,0,.105,-.028,.29,.20,.27,P.hair);
+ if(!blue)S('headband',head,0,.079,.075,.265,.058,.125,P.team);
+ for(let i=0;i<11;i++){const a=i*Math.PI*2/11;S('hairLock'+i,head,Math.sin(a)*.107,.115+Math.sin(i*3)*.022,Math.cos(a)*.092,.085,.16,.085,blue&&(i===0||i===2)?P.team:P.hair,'sphere',.45*Math.cos(a),a,.5*Math.sin(a))}
+ if(blue){for(const side of [-1,1]){S('headphone'+side,body,side*.105,.59,.10,.092,.105,.063,P.hair);S('headphoneAccent'+side,body,side*.105,.59,.135,.063,.075,.018,P.team)}}
+ else S('pendant',body,0,.43,.185,.045,.07,.018,P.sole,'box');
+ const arms=[],legs=[],knees=[],elbows=[];
+ for(const side of [-1,1]){
+ const a=pivot('Shoulder'+side,body,side*.265,.49,0);arms.push(a);
+ S('upperSleeve'+side,a,0,-.13,0,.18,.29,.20,P.team);
+ S('sleeveStripe'+side,a,side*.079,-.13,0,.025,.23,.13,P.white,'box');
+ const e=pivot('Elbow'+side,a,0,-.26,0);elbows.push(e);
+ S('forearm'+side,e,0,-.10,0,.145,.23,.15,blue?P.white:P.skin);
+ S('cuff'+side,e,0,-.20,0,.15,.055,.15,P.trim,'cylinder');
+ S('glove'+side,e,0,-.255,0,.13,.11,.13,P.hair);
+ S('fingers'+side,e,0,-.315,.006,.11,.075,.10,P.skin);
+ const l=pivot('Hip'+side,body,side*.115,-.055,0);legs.push(l);
+ S('thigh'+side,l,0,-.18,0,.22,.39,.25,P.cloth);
+ S('cargo'+side,l,side*.105,-.19,0,.075,.20,.20,P.pocket,'box');
+ S('strap'+side,l,side*.145,-.17,.005,.02,.15,.07,P.team,'box');
+ const k=pivot('Knee'+side,l,0,-.36,0);knees.push(k);
+ S('shin'+side,k,0,-.17,0,.195,.37,.22,P.cloth);
+ S('shoe'+side,k,0,-.365,.055,.195,.15,.30,P.team);
+ S('sole'+side,k,0,-.423,.055,.202,.055,.31,P.sole,'box');
+ for(let j=0;j<3;j++)S('lace'+side+j,k,0,-.303-j*.013,.09+j*.035,.12,.012,.021,P.white,'box');
+ }
+ const weapon=pivot('Weapon',elbows[1],0,-.26,.065);
+ weapon.rotation.x=Math.PI/2;
+ S('weaponBody',weapon,0,0,.12,.10,.13,.43,P.hair,'box');
+ S('weaponFront',weapon,0,.015,.37,.055,.055,.13,P.pocket,'box');
+ return {arms,legs,knees,elbows,body,head,weapon,phase:0};
 }
-const playerRig=buildFighter(player,'#3b8dbb','#26394c'),botRig=buildFighter(bot,'#bc4c4c','#4a2931');
+const playerRig=buildFighter(player,'#2563EB','#1E40AF'),botRig=buildFighter(bot,'#D6001C','#8B000E');
 // Keep the visible model aligned with its 2-unit collision capsule; never scale the root.
 const CAMERA_DISTANCE=4.6,CAMERA_HEIGHT=2.35,CAMERA_CLEARANCE=.35,SHOULDER_OFFSET=.85,LOOK_HEIGHT=.65;
 
@@ -131,16 +179,18 @@ function finish(win){ended=true;reloadTimer=0;if(win)playerWins++;else botWins++
 document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;SFX.play('round');update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);if(v.length()>1)v.normalize();player.moveWithCollisions(v.scale(dt*5.2));player.position.x=clamp(player.position.x,-14.8,14.8);player.position.z=clamp(player.position.z,-14.8,14.8);
 if(v.length()>.18){footstepClock+=dt*v.length();if(footstepClock>=.43){footstepClock=0;SFX.play('step')}}else footstepClock=0;
-gait+=dt*v.length()*9;
 for(const rig of [playerRig,botRig]){
- const moving=rig===playerRig?v.length():Math.min(1,distanceForRig());
- const swing=Math.sin(gait)*.42*moving;
- rig.arms[0].rotation.x=swing;rig.arms[1].rotation.x=-swing;
+ const moving=rig===playerRig?Math.min(1,v.length()):Math.min(1,BABYLON.Vector3.Distance(player.position,bot.position)>6?.5:0);
+ rig.phase+=dt*(moving>0.05?9:2);
+ const swing=Math.sin(rig.phase)*.44*moving;
  rig.legs[0].rotation.x=-swing;rig.legs[1].rotation.x=swing;
+ rig.knees[0].rotation.x=Math.max(0,swing)*.65;rig.knees[1].rotation.x=Math.max(0,-swing)*.65;
+ rig.arms[0].rotation.x=-.36+swing*.35;rig.arms[1].rotation.x=-.85;
+ rig.elbows[0].rotation.x=-.7;rig.elbows[1].rotation.x=-.72;
+ rig.body.position.y=-.10+Math.abs(Math.sin(rig.phase))*.025*moving;
 }
 player.rotation.y=yaw;
-function distanceForRig(){return 0.35;}
-
+bot.rotation.y=Math.atan2(player.position.x-bot.position.x,player.position.z-bot.position.z);
 // Shoulder camera: cast against map cover and walls so geometry cannot hide the player.
 const forward=new BABYLON.Vector3(Math.sin(yaw),0,Math.cos(yaw));
 const right=new BABYLON.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
