@@ -12,7 +12,7 @@ export async function arenaLobby(request,env){
  return env.ARENA_LOBBY.get(env.ARENA_LOBBY.idFromName("arena-lobby-preview-v1")).fetch("https://internal/lobby",{method:"POST",headers:{"Authorization":request.headers.get("Authorization"),"Content-Type":"application/json"},body});
 }
 export class ArenaLobby extends DurableObject{
- constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS lobby (id INTEGER PRIMARY KEY, data TEXT NOT NULL)");}
+ constructor(ctx,env){super(ctx,env);this.env=env;this.storage=ctx.storage;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS lobby (id INTEGER PRIMARY KEY, data TEXT NOT NULL)");}
  async fetch(request){
   const actor=(request.headers.get("Authorization")||"").slice(7);
   if(!/^[a-f0-9]{64}$/.test(actor))return json({error:"Invalid session"},401);
@@ -22,10 +22,21 @@ export class ArenaLobby extends DurableObject{
    const result=this.storage.transactionSync(()=>{
     const stored=this.sql.exec("SELECT data FROM lobby WHERE id=1").toArray()[0];
     const state=stored?JSON.parse(stored.data):{rooms:{}};
+    if(input.op==="combat-ticket"){
+     const room=Object.values(state.rooms).find(r=>r.phase==="matched"&&r.players.some(p=>p.actor===actor));
+     if(!room||Date.now()-room.matchedAt>600000||room.players.length!==room.capacity||room.players.some(p=>p.bot))return {status:409,body:{error:"Full human-only matches are supported in this combat preview."}};
+     return {status:200,body:{matchId:room.id},roster:room.players.map(({id,actor,team,bot})=>({id,actor,team,bot}))};
+    }
     const result=transition(state,actor,input,Date.now(),code,()=>crypto.randomUUID());
     this.sql.exec("INSERT INTO lobby(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",JSON.stringify(state));
     return result;
    });
+   if(result.roster){
+    if(!this.env.ARENA_COMBAT)return json({error:"Combat unavailable"},503);
+    const stub=this.env.ARENA_COMBAT.get(this.env.ARENA_COMBAT.idFromName(result.body.matchId));
+    const init=await stub.fetch("https://internal/init",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({roster:result.roster})});
+    if(!init.ok)return json({error:"Combat initialization failed"},503);
+   }
    return json(result.body,result.status);
   }catch(e){console.error("Arena lobby:",e?.message);return json({error:"Lobby unavailable. Try again."},503);}
  }
