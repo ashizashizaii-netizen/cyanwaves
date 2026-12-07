@@ -157,7 +157,7 @@ function buildFighter(root,primary,accent){
  S('weaponBody',weapon,0,0,.13,.082,.105,.38,P.hair,'box');
  S('weaponFront',weapon,0,.012,.345,.052,.052,.16,P.pocket,'box');
  S('weaponGrip',weapon,0,-.077,.045,.065,.115,.065,P.hair,'box');
- const rig={arms,legs,knees,elbows,hands,feet,body,head,weapon,phase:0,recoil:0,moveBlend:0,runBlend:0,lean:0,stance:0};
+ const rig={arms,legs,knees,elbows,hands,feet,body,head,weapon,phase:0,recoil:0,moveBlend:0,runBlend:0,lean:0,stance:0,dirX:0,dirZ:1,animTime:0,animState:'idle'};
  poseArms(rig,0,0,0);
  // Register real visible body meshes; the invisible movement capsule is never a bullet target.
  for(const mesh of root.getChildMeshes()){
@@ -411,41 +411,120 @@ function movePlayer(dt,v,speed){
  if(vert.event)SFX.play(vert.event);if(result)SFX.play(result);
  return new BABYLON.Vector3(delta.x,0,delta.z);
 }
+
+/* Animation v2: distance-driven gait, stance/swing separation and two-bone leg IK.
+   All foot targets are expressed in the collision root's local coordinates. */
+const LEG_UPPER=.36,LEG_LOWER=.34,ANKLE_GROUND=-.887;
+function gaitFoot(phase,stride,duty,lift){
+ const p=((phase%1)+1)%1,half=stride*duty/2;
+ if(p<duty)return {travel:half-stride*p,lift:0,stance:true,pitch:0};
+ const t=(p-duty)/(1-duty),t2=t*t,t3=t2*t;
+ const m=-stride*(1-duty);
+ // Hermite swing: match the planted foot's velocity at both contact edges.
+ const travel=(2*t3-3*t2+1)*(-half)+(t3-2*t2+t)*m+(-2*t3+3*t2)*half+(t3-t2)*m;
+ return {travel,lift:lift*Math.pow(Math.sin(Math.PI*t),1.5),stance:false,pitch:.18*Math.sin(2*Math.PI*t)};
+}
+function legTriangle(distance){
+ const d=Math.max(.045,Math.min(LEG_UPPER+LEG_LOWER-.003,distance));
+ const along=(LEG_UPPER*LEG_UPPER-LEG_LOWER*LEG_LOWER+d*d)/(2*d);
+ return {d,along,bend:Math.sqrt(Math.max(0,LEG_UPPER*LEG_UPPER-along*along))};
+}
+function stanceTargets(speed,run,stance,phase,move,dirX,dirZ,state,time,vy){
+ const stride=(.70+.32*run)*(1-.36*stance);
+ const duty=.64-.21*run+.06*stance;
+ const lift=(.067+.105*run)*(1-.45*stance);
+ const prep=state==='prepare'?smooth01(time/JUMP_PREP):0;
+ const land=state==='land'?1-smooth01(time/LAND_TIME):0;
+ const airborne=state==='air';
+ const tuck=airborne?Math.max(0,1-Math.abs(vy)/JUMP_SPEED):0;
+ const compression=Math.max(prep*.13,land*.16,stance*.23);
+ const bodyY=-.164-.035*move-.013*run-compression+(airborne?.025*tuck:0);
+ const feet=[];
+ for(let i=0;i<2;i++){
+  const sign=i===0?-1:1,g=gaitFoot(phase+i*.5,stride,duty,lift);
+  const groundMove=move*(1-prep*.80)*(1-land*.75);
+  let travel=g.travel*groundMove;
+  let height=g.lift*groundMove;
+  let pitch=g.pitch*groundMove;
+  let x=sign*(.127+.038*stance),z=sign*.035*(1-move);
+  if(airborne){
+   travel=sign*.10*move+(.07+.05*move)*tuck;
+   height=.045+.20*tuck+(i===0?.035:0)*move;
+   pitch=-.20*(1-tuck);
+  }else{
+   travel*=1-.35*stance;
+   height*=1-.35*stance;
+  }
+  x+=dirX*travel;z+=dirZ*travel;
+  feet.push({x,y:ANKLE_GROUND+height,z,pitch,contact:!airborne&&(g.stance||groundMove<.05)});
+ }
+ return {feet,bodyY,prep,land,tuck,airborne,duty,stride};
+}
+function animationDownTo(dir){
+ const Q=BABYLON.Quaternion,n=dir.normalize(),d=Math.max(-1,Math.min(1,-n.y));
+ if(d<-.9999)return new Q(1,0,0,0);
+ const q=new Q(-n.z,0,n.x,1+d);q.normalize();return q;
+}
+function invertQ(q){return new BABYLON.Quaternion(-q.x,-q.y,-q.z,q.w);}
+function applyLegIK(rig,index,target,bodyQ,inverseBody){
+ const V=BABYLON.Vector3,Q=BABYLON.Quaternion;
+ const hip=rig.legs[index],knee=rig.knees[index],foot=rig.feet[index];
+ const local=V.TransformCoordinates(new V(target.x,target.y,target.z),inverseBody);
+ const delta=local.subtract(hip.position),len=delta.length();
+ const axis=len>.00001?delta.scale(1/len):new V(0,-1,0);
+ const t=legTriangle(len);
+ let pole=new V(0,0,1);
+ let plane=pole.subtract(axis.scale(V.Dot(pole,axis)));
+ if(plane.lengthSquared()<1e-6)plane=new V(1,0,0).subtract(axis.scale(axis.x));
+ plane.normalize();
+ const kneePosition=hip.position.add(axis.scale(t.along)).add(plane.scale(t.bend));
+ const anklePosition=hip.position.add(axis.scale(t.d));
+ const qa=animationDownTo(kneePosition.subtract(hip.position));
+ const qb=animationDownTo(anklePosition.subtract(kneePosition));
+ hip.rotationQuaternion=qa;
+ knee.rotationQuaternion=invertQ(qa).multiply(qb);
+ const desired=Q.RotationYawPitchRoll(0,target.pitch,0);
+ foot.rotationQuaternion=invertQ(bodyQ.multiply(qb)).multiply(desired);
+}
 function animateLocomotion(rig,dt,delta,yawAngle,motion,crouching=false){
- const speed=delta.length()/Math.max(dt,.001);
- const moving=Math.min(1,speed/WALK_SPEED),running=Math.max(0,Math.min(1,(speed-WALK_SPEED)/(RUN_SPEED-WALK_SPEED)));
- const blend=1-Math.exp(-dt*13);
- rig.moveBlend+=(moving-rig.moveBlend)*blend;rig.runBlend+=(running-rig.runBlend)*blend;rig.stance+=((crouching&&motion?.state==='ground'?1:0)-rig.stance)*blend;
+ const speed=delta.length()/Math.max(dt,.001),state=motion?.state||'ground';
+ const blend=1-Math.exp(-dt*14);
+ const moving=Math.min(1,speed/1.35),running=Math.max(0,Math.min(1,(speed-WALK_SPEED)/(RUN_SPEED-WALK_SPEED)));
+ rig.moveBlend+=(moving-rig.moveBlend)*blend;
+ rig.runBlend+=(running-rig.runBlend)*blend;
+ rig.stance+=((crouching&&state==='ground'?1:0)-rig.stance)*blend;
+ rig.animTime=(rig.animTime||0)+dt;
  const localF=delta.x*Math.sin(yawAngle)+delta.z*Math.cos(yawAngle);
  const localR=delta.x*Math.cos(yawAngle)-delta.z*Math.sin(yawAngle);
- const dir=localF<-.001?-1:1,side=delta.length()>.0001?localR/delta.length():0;
- const stance=rig.stance,stride=(.95+rig.runBlend*.48)*(1-.38*stance),prev=rig.phase;
- if(speed>.08)rig.phase+=delta.length()/stride*2*Math.PI;
- let crouch=0,air=0,landing=0;
- if(motion?.state==='prepare')crouch=smooth01(motion.time/JUMP_PREP);
- if(motion?.state==='air')air=Math.max(.2,Math.min(1,1-Math.abs(motion.vy)/JUMP_SPEED*.65));
- if(motion?.state==='land')landing=1-smooth01(motion.time/LAND_TIME);
- const activeAir=motion?.state==='air';
- const amp=(.39+.31*rig.runBlend)*rig.moveBlend*(1-.40*stance);
- const step=Math.sin(rig.phase),bob=(1-Math.cos(rig.phase*2))*.012*rig.moveBlend;
- const bend=.09+.63*crouch+.56*landing+1.28*stance;
- let hipsY=-.10+bob-.095*crouch-.075*landing-.24*stance;
- if(activeAir)hipsY=-.10+.015*air;
- rig.body.position.y=hipsY;
- const targetLean=activeAir?.10: .04+rig.runBlend*.13+crouch*.19+landing*.12+.15*stance;
- rig.lean+=(targetLean-rig.lean)*blend;
- rig.body.rotation.x=rig.lean*(localF<-.001?-.5:1);
- rig.body.rotation.z=-side*.065*rig.moveBlend;
- rig.head.rotation.x=-rig.body.rotation.x*.65;
+ if(speed>.08){const l=Math.hypot(localF,localR);rig.dirX+=(localR/l-rig.dirX)*blend;rig.dirZ+=(localF/l-rig.dirZ)*blend;}
+ const mag=Math.hypot(rig.dirX,rig.dirZ),dx=mag>.05?rig.dirX/mag:0,dz=mag>.05?rig.dirZ/mag:1;
+ const prev=rig.phase;
+ const stride=(.70+.32*rig.runBlend)*(1-.36*rig.stance);
+ if(speed>.08&&state!=='air')rig.phase+=delta.length()/stride;
+ // Keep phase bounded without changing its fractional position.
+ if(rig.phase>1000)rig.phase-=Math.floor(rig.phase);
+ const p=stanceTargets(speed,rig.runBlend,rig.stance,rig.phase,rig.moveBlend,dx,dz,state,motion?.time||0,motion?.vy||0);
+ const idle=1-rig.moveBlend,breath=Math.sin(rig.animTime*2.4);
+ const leanTarget=p.airborne?.09*dz:.035+rig.runBlend*.17*dz+p.prep*.23+p.land*.19+.16*rig.stance;
+ rig.lean+=(leanTarget-rig.lean)*blend;
+ rig.body.rotation.set(rig.lean,0,-dx*.08*rig.moveBlend+Math.sin(rig.phase*2*Math.PI)*.023*rig.moveBlend);
+ rig.head.rotation.set(-rig.lean*.72+breath*.008*idle,0,dx*.018*rig.moveBlend);
+ rig.body.position.set(Math.sin(rig.phase*2*Math.PI)*.018*rig.moveBlend,p.bodyY+breath*.004*idle,-.055*rig.stance-.025*p.prep);
+ const Q=BABYLON.Quaternion,V=BABYLON.Vector3;
+ const bodyQ=Q.RotationYawPitchRoll(0,rig.body.rotation.x,rig.body.rotation.z);
+ let matrix=BABYLON.Matrix.Compose(V.One(),bodyQ,rig.body.position),inverse=matrix.clone().invert();
+ // Lower pelvis only as needed to keep contact targets inside reachable leg length.
+ let correction=0;
  for(let i=0;i<2;i++){
-  const sign=i===0?1:-1,cycle=step*sign;
-  let hip=cycle*amp*dir-bend*.5-.15*stance, knee=bend+Math.max(0,-cycle*dir)*(.35+.33*rig.runBlend)*rig.moveBlend;
-  if(activeAir){hip=-.31*air+sign*.21*rig.moveBlend; knee=.35+.55*air+(i===0?.10:0);}
-  rig.legs[i].rotation.set(hip,0,activeAir?0:side*.15*cycle*rig.moveBlend);
-  rig.knees[i].rotation.x=knee;
-  rig.feet[i].rotation.x=activeAir?-.14:-(hip+knee+rig.body.rotation.x)*.92;
+  const f=p.feet[i],loc=V.TransformCoordinates(new V(f.x,f.y,f.z),inverse);
+  const d=loc.subtract(rig.legs[i].position);
+  const horizontal=Math.hypot(d.x,d.z),reachable=Math.sqrt(Math.max(.01,(LEG_UPPER+LEG_LOWER-.009)**2-horizontal**2));
+  correction=Math.max(correction,-d.y-reachable);
  }
- return !activeAir&&!crouch&&!landing&&speed>.18&&Math.floor(prev/Math.PI)!==Math.floor(rig.phase/Math.PI);
+ if(correction>0&&!p.airborne){rig.body.position.y-=Math.min(.13,correction);matrix=BABYLON.Matrix.Compose(V.One(),bodyQ,rig.body.position);inverse=matrix.clone().invert();}
+ for(let i=0;i<2;i++)applyLegIK(rig,i,p.feet[i],bodyQ,inverse);
+ rig.animState=state==='air'?'jump':state==='prepare'?'takeoff':state==='land'?'landing':rig.stance>.5?(speed>.12?'crouchWalk':'crouch'):speed>.12?(rig.runBlend>.5?'run':'walk'):'idle';
+ return !p.airborne&&state==='ground'&&speed>.18&&Math.floor(prev*2)!==Math.floor(rig.phase*2);
 }
 function calculateCameraFrame(){
  const direction=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
@@ -470,7 +549,7 @@ function fire(){
  update();
 }
 function finish(win){ended=true;setADS(false);setCrouch(false);reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null;SFX.play(win?'win':'lose')}
-document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=0;rig.body.position.y=-.10;rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);for(const joint of [...rig.legs,...rig.knees,...rig.feet])joint.rotation.set(0,0,0);}SFX.play('round');update()};
+document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=0;rig.body.position.set(0,-.164,0);rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);rig.dirX=0;rig.dirZ=1;rig.animTime=0;rig.animState='idle';for(const joint of [...rig.legs,...rig.knees,...rig.feet]){joint.rotationQuaternion=null;joint.rotation.set(0,0,0);}}SFX.play('round');update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tickImpacts(dt);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;
 let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);
 if(v.length()>1)v.normalize();
