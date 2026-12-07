@@ -1,7 +1,7 @@
 export function transition(state, actor, input, now, makeCode, makeId) {
  const rooms=state.rooms;
  const err=(error,status=400)=>({status,body:{error}});
- const ok=(room)=>({status:200,body:{room:room?{id:room.id,code:room.kind==="room"?room.code:null,kind:room.kind,mode:room.mode,capacity:room.capacity,phase:room.phase,deadline:room.deadline,serverTime:now,players:room.players.map(p=>({id:p.id,name:p.name,team:p.team,bot:p.bot,self:p.actor===actor,host:p.actor===room.host&&!p.bot})),isHost:room.host===actor,combatReady:room.mode==="1v1"&&room.players.filter(p=>!p.bot).length===1&&room.phase==="matched"}:null}});
+ const ok=(room)=>({status:200,body:{room:room?{id:room.id,code:room.kind==="room"?room.code:null,kind:room.kind,mode:room.mode,capacity:room.capacity,phase:room.phase,deadline:room.deadline,serverTime:now,players:room.players.map(p=>({id:p.id,name:p.name,team:p.team,bot:p.bot,self:p.actor===actor,host:p.actor===room.host&&!p.bot})),isHost:room.host===actor,combatReady:room.mode==="1v1"&&room.players.length===2&&room.players.filter(p=>!p.bot).length===1&&room.players.filter(p=>p.bot).length===1&&room.phase==="matched"}:null}});
  const teamCount=(r,t)=>r.players.filter(p=>p.team===t).length;
  const freeTeam=r=>teamCount(r,"Blue")<=teamCount(r,"Red")?"Blue":"Red";
  const addBot=r=>r.players.push({id:makeId(),name:"Bot "+(r.players.filter(p=>p.bot).length+1),team:freeTeam(r),bot:true});
