@@ -207,15 +207,17 @@ function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
  const p=combatPose(aim,reload,recoil,ads,low,breath),gun=rig.weapon;
  // Weapon-specific two-hand contact points, relative to the weapon pivot.
  // The support hand stays on the fore-end; the firing hand stays at the grip.
+ // Grip coordinates are measured in the attached GLB's weapon-pivot space.
+ // Keep the trigger hand at the pistol grip and the support hand beneath the fore-end.
  const grips={
-  shotgun:{support:{x:-.042,y:-.025,z:.238},trigger:{x:.008,y:-.074,z:.043}},
-  rifle:{support:{x:-.038,y:-.032,z:.190},trigger:{x:.005,y:-.074,z:.043}},
-  sniper:{support:{x:-.040,y:-.030,z:.267},trigger:{x:.006,y:-.074,z:.043}}
+  shotgun:{support:{x:-.028,y:-.040,z:.225},trigger:{x:.012,y:-.078,z:.050},shoulder:0.010},
+  rifle:{support:{x:-.028,y:-.037,z:.215},trigger:{x:.012,y:-.078,z:.050},shoulder:0.005},
+  sniper:{support:{x:-.028,y:-.042,z:.255},trigger:{x:.012,y:-.078,z:.050},shoulder:-0.008}
  };
  const grip=grips[rig.weaponId]||grips.rifle;
  p.left={x:grip.support.x+p.reach*(.008+p.magSide),y:grip.support.y+p.reach*(-.10-p.magDrop),z:grip.support.z-.033*p.reach};
  p.right={...grip.trigger};
- gun.rotation.set(p.angle,p.yaw,p.roll);gun.position.set(p.x,p.y,p.z);
+ gun.rotation.set(p.angle,p.yaw,p.roll);gun.position.set(p.x,p.y,p.z+grip.shoulder);
  rig.magazine.position.set(p.magSide,-.064-p.magDrop,.145);
  rig.magazine.rotation.z=.20*p.reach;
  const V=BABYLON.Vector3,Q=BABYLON.Quaternion;
@@ -225,11 +227,11 @@ function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
   const local=V.TransformNormal(new V(g.x,g.y,g.z),matrix);
   const target=gun.position.add(local);
   const shoulder=a.position,delta=target.subtract(shoulder),distance=delta.length(),axis=delta.scale(1/Math.max(distance,.0001));
-  const upper=.26,lower=.235,d=Math.max(.06,Math.min(upper+lower-.003,distance));
+  const upper=.26,lower=.245,d=Math.max(.06,Math.min(upper+lower-.002,distance));
   const wrist=shoulder.add(axis.scale(d));
   const along=(upper*upper-lower*lower+d*d)/(2*d);
   const bend=Math.sqrt(Math.max(0,upper*upper-along*along));
-  const pole=new V(side*(.53-.17*ads),-1,-.18);
+  const pole=new V(side*(.50-.13*ads),-.85,-.30);
   let plane=pole.subtract(axis.scale(V.Dot(pole,axis)));
   if(plane.lengthSquared()<1e-6)plane=new V(0,0,1).subtract(axis.scale(axis.z));
   plane.normalize();
@@ -238,7 +240,7 @@ function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
   const qa=animationDownTo(elbow.subtract(shoulder)),qb=animationDownTo(wrist.subtract(elbow));
   a.rotationQuaternion=qa;e.rotationQuaternion=invertQ(qa).multiply(qb);
   hand.position.copyFrom(wrist);
-  hand.rotation.set(p.angle,p.yaw,p.roll+side*.09+(i===0?.14*p.reach:0));
+  hand.rotation.set(p.angle,p.yaw,p.roll+side*.06+(i===0?.12*p.reach:0));
  }
 }
 const playerRig=buildFighter(player,'#2563EB','#1E40AF'),botRig=buildFighter(bot,'#D6001C','#8B000E');
