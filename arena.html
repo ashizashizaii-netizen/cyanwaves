@@ -8,7 +8,44 @@ const mat=(name,color)=>{let m=new BABYLON.StandardMaterial(name,scene);m.diffus
 function box(name,w,h,d,x,y,z,material,collide=true){const b=BABYLON.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.position.set(x,y,z);b.material=material;b.checkCollisions=collide;return b}
 box('arena',32,.4,32,0,-.2,0,floorMat);[[-16,0,0,.5,4,33],[16,0,0,.5,4,33],[0,0,-16,33,4,.5],[0,0,16,33,4,.5]].forEach((a,i)=>box('boundary'+i,a[3],a[4],a[5],a[0],2,a[2],wallMat));
 [[-6,-3],[6,3],[-5,6],[5,-6],[0,0]].forEach(([x,z],i)=>box('cover'+i,2.6,2.2,2.6,x,1.1,z,coverMat));
+
+// Visual arena markings and landmarks; collision geometry stays unchanged.
+const stripeMat=mat('lanePaint','#d2b96d'),edgeMat=mat('arenaTrim','#566c78');
+for(const x of [-11,0,11]){
+ const stripe=box('laneStripe'+x,.12,.018,26,x,.015,0,stripeMat,false);
+ stripe.isPickable=false;
+}
+for(const z of [-11,11]){
+ const stripe=box('crossStripe'+z,27,.018,.12,0,.018,z,stripeMat,false);
+ stripe.isPickable=false;
+}
+for(const [x,z] of [[-12,-12],[12,-12],[-12,12],[12,12]]){
+ box('cornerPillar'+x+z,.8,3,.8,x,1.5,z,edgeMat);
+}
 const player=BABYLON.MeshBuilder.CreateCapsule('player',{height:2,radius:.45},scene);player.material=playerMat;player.position.set(0,1,-11);player.checkCollisions=true;player.ellipsoid=new BABYLON.Vector3(.45,.9,.45);player.ellipsoidOffset=new BABYLON.Vector3(0,0,0);const bot=BABYLON.MeshBuilder.CreateCapsule('opponent',{height:2,radius:.45},scene);bot.material=botMat;bot.position.set(0,1,11);bot.checkCollisions=true;bot.ellipsoid=new BABYLON.Vector3(.45,.9,.45);
+
+// Visual-only humanoid rigs: collision capsules remain the movement hitboxes.
+function buildFighter(root,primary,accent){
+ root.visibility=0;
+ const suit=mat(root.name+'Suit',primary),detail=mat(root.name+'Detail',accent),skin=mat(root.name+'Skin','#d6aa88');
+ function part(name,w,h,d,x,y,z,m){
+  const p=BABYLON.MeshBuilder.CreateBox(root.name+name,{width:w,height:h,depth:d},scene);
+  p.parent=root;p.position.set(x,y,z);p.material=m;p.isPickable=false;p.checkCollisions=false;return p;
+ }
+ part('torso',.75,.82,.42,0,.22,0,suit);
+ part('vest',.65,.52,.46,0,.25,-.02,detail);
+ part('head',.4,.42,.39,0,.91,0,skin);
+ part('helmet',.47,.18,.46,0,1.13,0,detail);
+ const arms=[],legs=[];
+ for(const side of [-1,1]){
+  arms.push(part('arm'+side,.23,.76,.26,side*.51,.18,0,suit));
+  legs.push(part('leg'+side,.28,.72,.3,side*.23,-.54,0,detail));
+ }
+ part('weapon',.13,.16,.85,.36,-.1,.48,detail);
+ return {arms,legs};
+}
+const playerRig=buildFighter(player,'#3b8dbb','#26394c'),botRig=buildFighter(bot,'#bc4c4c','#4a2931');
+let gait=0;
 let yaw=0,pitch=0,hp=100,botHp=100,ammo=12,playerWins=0,botWins=0,ended=false,botCooldown=0,fireCooldown=0,reloadTimer=0;const keys={},stick={x:0,y:0};const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();fire()}if(e.code==='KeyR')reload()});document.addEventListener('keyup',e=>keys[e.code]=false);document.addEventListener('mousedown',e=>{if(e.target===canvas)fire()});function reload(){if(ended||reloadTimer>0||ammo===12)return;reloadTimer=1.5;update()}
 let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;yaw+=(e.clientX-lastX)*.005;pitch=clamp(pitch+(e.clientY-lastY)*.004,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
@@ -19,6 +56,16 @@ function fire(){if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;ammo--;f
 function finish(win){ended=true;reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null}
 document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);if(v.length()>1)v.normalize();player.moveWithCollisions(v.scale(dt*5.2));player.position.x=clamp(player.position.x,-14.8,14.8);player.position.z=clamp(player.position.z,-14.8,14.8);
+gait+=dt*v.length()*9;
+for(const rig of [playerRig,botRig]){
+ const moving=rig===playerRig?v.length():Math.min(1,distanceForRig());
+ const swing=Math.sin(gait)*.42*moving;
+ rig.arms[0].rotation.x=swing;rig.arms[1].rotation.x=-swing;
+ rig.legs[0].rotation.x=-swing;rig.legs[1].rotation.x=swing;
+}
+player.rotation.y=yaw;
+function distanceForRig(){return 0.35;}
+
 camera.position.copyFrom(player.position.add(new BABYLON.Vector3(-Math.sin(yaw)*4,2.5,-Math.cos(yaw)*4)));camera.setTarget(player.position.add(new BABYLON.Vector3(Math.sin(yaw)*8,1-Math.sin(pitch)*8,Math.cos(yaw)*8)));
 const diff=player.position.subtract(bot.position),distance=diff.length();if(distance>6){let dir=diff.normalize();bot.moveWithCollisions(dir.scale(dt*1.8))}botCooldown-=dt;if(distance<18&&botCooldown<=0&&clearLine(bot.position.add(new BABYLON.Vector3(0,.5,0)),player.position.add(new BABYLON.Vector3(0,.5,0)))){botCooldown=1.4;hp=Math.max(0,hp-12);update();if(hp===0)finish(false)}});
 engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());update()})();
