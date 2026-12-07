@@ -34,15 +34,42 @@ function buildFighter(root,primary,accent){
  const p=kind==='box'?BABYLON.MeshBuilder.CreateBox(prefix+n,{size:1},scene):kind==='cylinder'?BABYLON.MeshBuilder.CreateCylinder(prefix+n,{height:1,diameter:1,tessellation:12},scene):BABYLON.MeshBuilder.CreateSphere(prefix+n,{diameter:1,segments:10},scene);
  p.parent=parent;p.position.set(x,y,z);p.scaling.set(w,h,d);p.rotation.set(rx,ry,rz);p.material=m;p.isPickable=false;p.checkCollisions=false;return p;
  }
- const P=palette, S=shape, body=pivot('Body',root,0,-.10,0);
+ // Shaped garment geometry: closed, tapered cross-sections rather than disconnected balls.
+ function loft(n,parent,x,y,z,rows,m,exponent=.82,segments=16){
+  const positions=[],indices=[],normals=[];
+  for(const [h,rx,rz,dz=0] of rows){
+   for(let j=0;j<segments;j++){
+    const t=j*2*Math.PI/segments,c=Math.cos(t),q=Math.sin(t);
+    positions.push(Math.sign(c)*Math.pow(Math.abs(c),exponent)*rx,h,dz+Math.sign(q)*Math.pow(Math.abs(q),exponent)*rz);
+   }
+  }
+  for(let i=0;i<rows.length-1;i++)for(let j=0;j<segments;j++){
+   const a=i*segments+j,b=i*segments+(j+1)%segments,c=a+segments,d=b+segments;
+   indices.push(a,c,b,b,c,d);
+  }
+  for(let j=1;j<segments-1;j++){
+   indices.push(0,j,j+1);
+   const k=(rows.length-1)*segments;indices.push(k,k+j+1,k+j);
+  }
+  BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+  const data=new BABYLON.VertexData();data.positions=positions;data.indices=indices;data.normals=normals;
+  const mesh=new BABYLON.Mesh(prefix+n,scene);data.applyToMesh(mesh);
+  mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;mesh.isPickable=false;mesh.checkCollisions=false;return mesh;
+ }
+ const P=palette, S=shape, L=loft, body=pivot('Body',root,0,-.10,0);
+ const seam=mat(prefix+'Seam',blue?'#172b58':'#501923'),rubber=mat(prefix+'Rubber','#171a20'),fold=mat(prefix+'Fold','#30343b');
+ P.skin.specularColor=new BABYLON.Color3(.12,.10,.09);
+ for(const m of [P.team,P.trim,P.cloth,P.pocket,P.hair,P.white,seam,fold])m.specularColor=new BABYLON.Color3(.055,.055,.055);
+
  // Reference-inspired 1.8 m silhouette, local +Z forward.
- S('hips',body,0,-.02,0,.39,.24,.29,P.cloth);
- S('jacket',body,0,.30,0,.48,.55,.32,P.team);
- S('shirt',body,0,.29,.158,.22,.48,.035,blue?P.white:P.cloth,'box');
- S('hem',body,0,.055,0,.41,.065,.30,P.trim,'box');
- S('hood',body,0,.48,-.135,.35,.25,.22,blue?P.white:P.cloth);
+ L('hips',body,0,0,0,[[-.13,.16,.12],[-.09,.205,.15],[.045,.205,.145],[.09,.18,.13]],P.cloth);
+ L('jacket',body,0,0,0,[[.045,.205,.145],[.09,.225,.165],[.21,.219,.164],[.38,.255,.174],[.49,.26,.151],[.535,.215,.13],[.57,.10,.09]],P.team);
+ L('shirt',body,0,0,.149,[[.075,.093,.022],[.19,.11,.031],[.39,.12,.041],[.51,.108,.033],[.55,.062,.024]],blue?P.white:P.cloth,.67);
+ L('hem',body,0,0,0,[[.035,.204,.145],[.045,.215,.151],[.095,.223,.166],[.105,.218,.163]],blue?P.white:P.cloth);
+ L('hood',body,0,0,-.08,[[.29,.11,.07,-.09],[.35,.18,.115,-.07],[.46,.19,.135,-.03],[.54,.15,.13],[.59,.105,.085]],blue?P.white:P.cloth,.94);
  for(const side of [-1,1]){
- S('zip'+side,body,side*.12,.29,.17,.016,.40,.015,P.trim,'box');
+ S('zip'+side,body,side*.119,.29,.19,.012,.40,.012,seam,'box');
+ S('jacketPocket'+side,body,side*.155,.16,.156,.093,.023,.025,seam,'box',0,0,side*.35);
  S('backStripe'+side,body,side*.10,.32,-.163,.055,.29,.018,blue?P.white:P.trim,'box',0,0,side*.65);
  }
  const logoMat=mat(prefix+'Logo','#ffffff');
@@ -51,8 +78,7 @@ function buildFighter(root,primary,accent){
  const logo=BABYLON.MeshBuilder.CreatePlane(prefix+'ChestLogo',{size:.10},scene);logo.parent=body;logo.position.set(.15,.40,.185);logo.rotation.y=Math.PI;logo.material=logoMat;logo.isPickable=false;
  S('neck',body,0,.61,0,.125,.15,.13,P.skin,'cylinder');
  const head=pivot('Head',body,0,.76,0);
- S('face',head,0,0,0,.25,.30,.24,P.skin);
- S('jaw',head,0,-.075,.018,.20,.16,.20,P.skin);
+ L('face',head,0,0,0,[[-.155,.052,.065,.02],[-.124,.083,.092,.012],[-.075,.112,.112,.005],[.004,.126,.123],[.065,.128,.116,-.004],[.115,.111,.102,-.012],[.15,.065,.065,-.014]],P.skin,.94,24);
  S('nose',head,0,-.018,.121,.042,.055,.055,P.skin);
  S('mouth',head,0,-.072,.116,.075,.012,.012,P.trim);
  for(const side of [-1,1]){
@@ -61,29 +87,27 @@ function buildFighter(root,primary,accent){
  S('eye'+side,head,side*.057,.018,.125,.029,.033,.013,P.eye);
  S('brow'+side,head,side*.057,.052,.117,.079,.018,.018,P.hair,'sphere',0,0,side*.12);
  }
- S('hairCap',head,0,.105,-.028,.29,.20,.27,P.hair);
+ L('hairCap',head,0,0,-.014,[[.025,.132,.113,-.027],[.079,.15,.125],[.145,.14,.122],[.184,.105,.094],[.205,.035,.04]],P.hair,.98,20);
  if(!blue)S('headband',head,0,.079,.075,.265,.058,.125,P.team);
- for(let i=0;i<11;i++){const a=i*Math.PI*2/11;S('hairLock'+i,head,Math.sin(a)*.107,.115+Math.sin(i*3)*.022,Math.cos(a)*.092,.085,.16,.085,blue&&(i===0||i===2)?P.team:P.hair,'sphere',.45*Math.cos(a),a,.5*Math.sin(a))}
+ for(let i=0;i<15;i++){const a=i*Math.PI*2/15;const lock=L('hairLock'+i,head,Math.sin(a)*.105,.125+Math.sin(i*3)*.017,Math.cos(a)*.103,[[-.074,.005,.009,.015],[-.034,.026,.025,.009],[.019,.043,.034],[.055,.026,.022,-.009],[.078,.006,.008,-.015]],blue&&(i===0||i===2)?P.team:P.hair,1,10);lock.rotation.set(.55*Math.cos(a),a,.55*Math.sin(a));}
  if(blue){for(const side of [-1,1]){S('headphone'+side,body,side*.105,.59,.10,.092,.105,.063,P.hair);S('headphoneAccent'+side,body,side*.105,.59,.135,.063,.075,.018,P.team)}}
  else S('pendant',body,0,.43,.185,.045,.07,.018,P.sole,'box');
  const arms=[],legs=[],knees=[],elbows=[];
  for(const side of [-1,1]){
  const a=pivot('Shoulder'+side,body,side*.265,.49,0);arms.push(a);
- S('upperSleeve'+side,a,0,-.13,0,.18,.29,.20,P.team);
+ L('upperSleeve'+side,a,0,0,0,[[-.285,.079,.087],[-.235,.093,.102],[-.12,.106,.111],[-.035,.111,.105],[.045,.091,.085]],P.team);
  S('sleeveStripe'+side,a,side*.079,-.13,0,.025,.23,.13,P.white,'box');
  const e=pivot('Elbow'+side,a,0,-.26,0);elbows.push(e);
- S('forearm'+side,e,0,-.10,0,.145,.23,.15,blue?P.white:P.skin);
+ L('forearm'+side,e,0,0,0,[[-.245,.063,.067],[-.21,.07,.078],[-.12,.083,.085],[-.035,.092,.096],[.035,.081,.09]],blue?P.white:P.skin);
  S('cuff'+side,e,0,-.20,0,.15,.055,.15,P.trim,'cylinder');
- S('glove'+side,e,0,-.255,0,.13,.11,.13,P.hair);
- S('fingers'+side,e,0,-.315,.006,.11,.075,.10,P.skin);
+ L('glove'+side,e,0,0,0,[[-.315,.056,.046],[-.26,.067,.055],[-.21,.065,.061]],P.hair,.65);for(let f=0;f<4;f++)S('finger'+side+f,e,(f-1.5)*.027,-.327,.013,.027,.061,.034,P.skin);S('thumb'+side,e,side*.061,-.279,.033,.033,.071,.045,P.hair,'sphere',.18,0,side*.3);
  const l=pivot('Hip'+side,body,side*.115,-.055,0);legs.push(l);
- S('thigh'+side,l,0,-.18,0,.22,.39,.25,P.cloth);
- S('cargo'+side,l,side*.105,-.19,0,.075,.20,.20,P.pocket,'box');
+ L('thigh'+side,l,0,0,0,[[-.405,.092,.10],[-.33,.109,.119],[-.25,.105,.12],[-.14,.124,.137],[-.04,.131,.136],[.055,.108,.119]],P.cloth);
+ L('cargo'+side,l,side*.106,0,0,[[-.28,.043,.09],[-.25,.05,.098],[-.12,.05,.098],[-.10,.039,.085]],P.pocket,.54);S('pocketFlap'+side,l,side*.145,-.13,0,.025,.045,.17,fold,'box');
  S('strap'+side,l,side*.145,-.17,.005,.02,.15,.07,P.team,'box');
  const k=pivot('Knee'+side,l,0,-.36,0);knees.push(k);
- S('shin'+side,k,0,-.17,0,.195,.37,.22,P.cloth);
- S('shoe'+side,k,0,-.365,.055,.195,.15,.30,P.team);
- S('sole'+side,k,0,-.423,.055,.202,.055,.31,P.sole,'box');
+ L('shin'+side,k,0,0,0,[[-.36,.078,.085],[-.31,.103,.103],[-.27,.091,.10],[-.20,.108,.122],[-.09,.10,.108],[-.02,.107,.109],[.05,.091,.098]],P.cloth);
+ L('shoe'+side,k,0,0,.052,[[-.416,.105,.151],[-.389,.103,.15],[-.35,.10,.133],[-.31,.082,.094,-.025],[-.28,.073,.081,-.035]],P.team,.64);L('sole'+side,k,0,0,.052,[[-.447,.099,.148],[-.438,.112,.159],[-.409,.109,.156]],P.sole,.6);S('toe'+side,k,0,-.373,.158,.179,.061,.095,P.white);S('outsole'+side,k,0,-.446,.052,.20,.014,.30,rubber,'box');
  for(let j=0;j<3;j++)S('lace'+side+j,k,0,-.303-j*.013,.09+j*.035,.12,.012,.021,P.white,'box');
  }
  const weapon=pivot('Weapon',elbows[1],0,-.26,.065);
