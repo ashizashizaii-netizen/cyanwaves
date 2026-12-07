@@ -230,8 +230,10 @@ function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
   // Match the wrist to the actual gun contact, rather than pulling it off the gun
   // when the shoulder-to-grip distance exceeds the old fixed arm lengths.
   const wrist=target;
-  const upper=Math.max(.26,distance*.54+.012),lower=Math.max(.245,distance*.50+.012);
-  const d=Math.max(.06,Math.min(upper+lower-.002,distance));
+  // Fixed limb lengths for both player and bot: aiming must bend elbows, never stretch arms.
+  // 0.34 + 0.34 game units fits the reference-inspired shared fighter rig.
+  const upper=.34,lower=.34;
+  const d=Math.max(Math.abs(upper-lower)+.001,Math.min(upper+lower-.002,distance));
   const along=(upper*upper-lower*lower+d*d)/(2*d);
   const bend=Math.sqrt(Math.max(0,upper*upper-along*along));
   // Elbows stay outside the torso instead of folding both forearms over the chest.
