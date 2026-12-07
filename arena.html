@@ -742,7 +742,7 @@ if(distance<18&&botCooldown<=0){
 let onlineFire=false,onlineReload=false,onlineScore="CONNECTING",online=null,onlineState=null,onlineSelf=null,onlineStarted=false,onlineClock=0,onlineLastReceived=0,onlineFinished=false;
 const onlineRigs=new Map();
 function initOnline(){
- document.getElementById('jump').hidden=true;document.getElementById('crouch').hidden=true;
+ document.getElementById('jump').style.display='none';document.getElementById('crouch').style.display='none';
  document.getElementById('help').textContent='WASD / joystick · Shift run · Drag to aim · Fire · Reload · Horizontal combat preview';
  bot.setEnabled(false);
  const panel=document.createElement('div');panel.id='online-status';panel.style.cssText='position:fixed;top:42px;left:50%;transform:translateX(-50%);z-index:12;background:#10151ddd;border:1px solid #ffffff44;border-radius:9px;padding:7px 12px;text-align:center;font-size:12px;pointer-events:none';document.body.append(panel);
