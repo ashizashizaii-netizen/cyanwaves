@@ -1,7 +1,25 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Arena Strike | Dream Games</title><style>
-*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{overscroll-behavior:none;touch-action:none}body{margin:0;background:#10151d;color:#fff;font-family:system-ui;overflow:hidden}canvas{display:block;width:100vw;height:100dvh;touch-action:none}#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 1px 3px #000}#hud span{background:#10151dcc;padding:8px 12px;border-radius:8px}#help{position:fixed;top:52px;left:12px;background:#10151dbb;padding:8px;border-radius:8px;font-size:12px}#fire{position:fixed;right:25px;bottom:35px;width:88px;height:88px;border-radius:50%;border:2px solid white;background:#d23b3bc9;color:white;font-weight:800;touch-action:none}#stick{position:fixed;left:30px;bottom:32px;width:118px;height:118px;border:2px solid #ffffff77;background:#ffffff22;border-radius:50%;touch-action:none}#knob{position:absolute;left:36px;top:36px;width:42px;height:42px;background:#ffffffaa;border-radius:50%;pointer-events:none}#cross{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;font-size:25px}#soundToggle{position:fixed;top:58px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation}#rotateNotice{display:none;position:fixed;inset:0;z-index:30;background:#10151d;align-items:center;justify-content:center;text-align:center;padding:28px;font-size:20px}@media(orientation:portrait) and (pointer:coarse){#rotateNotice{display:flex}}#result{position:fixed;inset:0;background:#05070bdc;display:none;place-items:center;text-align:center}#result button{padding:12px 25px;background:#e94a4a;color:#fff;border:0;border-radius:9px}@media(pointer:fine){#stick,#fire{opacity:.35}}</style></head><body>
-<div id="rotateNotice">Turn your phone sideways to play Arena Strike</div><canvas id="game"></canvas><div id="cross">+</div><div id="hud"><span id="health">HP 100</span><span id="score">YOU 0 : 0 BOT</span><span id="ammo">AMMO 12 / 12</span></div><button id="cameraToggle" aria-label="Change camera zoom" style="position:fixed;top:96px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation">CAM: MEDIUM</button><button id="soundToggle" aria-label="Toggle game sound" aria-pressed="true">SOUND ON</button><div id="help">WASD move · Shift run · Space jump · Click/F fire · R reload<br>Mobile: joystick max = run · JUMP · FIRE</div><div id="stick"><div id="knob"></div></div><button id="fire">FIRE</button><button id="jump" aria-label="Jump" style="position:fixed;right:29px;bottom:132px;width:62px;height:62px;border-radius:50%;border:1px solid #fff9;background:#24384bdd;color:white;font-weight:800;touch-action:none">JUMP</button><button id="reload" style="position:fixed;right:116px;bottom:53px;padding:12px;border:1px solid #fff8;border-radius:12px;background:#24384bcc;color:white;touch-action:manipulation">RELOAD</button><div id="result"><div><h1 id="resultText"></h1><button id="again">Next round</button></div></div>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{overscroll-behavior:none;touch-action:none}body{margin:0;background:#10151d;color:#fff;font-family:system-ui;overflow:hidden}canvas{display:block;width:100vw;height:100dvh;touch-action:none}#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 1px 3px #000}#hud span{background:#10151dcc;padding:8px 12px;border-radius:8px}#help{position:fixed;top:52px;left:12px;background:#10151dbb;padding:8px;border-radius:8px;font-size:12px}#fire{position:fixed;right:25px;bottom:35px;width:88px;height:88px;border-radius:50%;border:2px solid white;background:#d23b3bc9;color:white;font-weight:800;touch-action:none}#stick{position:fixed;left:30px;bottom:32px;width:118px;height:118px;border:2px solid #ffffff77;background:#ffffff22;border-radius:50%;touch-action:none}#knob{position:absolute;left:36px;top:36px;width:42px;height:42px;background:#ffffffaa;border-radius:50%;pointer-events:none}#cross{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;font-size:25px}#soundToggle{position:fixed;top:58px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation}#rotateNotice{display:none;position:fixed;inset:0;z-index:30;background:#10151d;align-items:center;justify-content:center;text-align:center;padding:28px;font-size:20px}@media(orientation:portrait) and (pointer:coarse){#rotateNotice{display:flex}}#result{position:fixed;inset:0;background:#05070bdc;display:none;place-items:center;text-align:center}#result button{padding:12px 25px;background:#e94a4a;color:#fff;border:0;border-radius:9px}@media(pointer:fine){#stick,#fire{opacity:.35}}
+/* Responsive combat controls: left movement and right action cluster. */
+:root{--action:clamp(39px,14dvh,57px);--fireSize:clamp(60px,21dvh,82px);--edge:clamp(10px,3dvh,22px);--gap:clamp(7px,2dvh,12px);--joy:clamp(94px,31dvh,126px)}
+#stick{left:max(var(--edge),env(safe-area-inset-left));bottom:max(var(--edge),env(safe-area-inset-bottom));width:var(--joy);height:var(--joy);background:#10182755;border:2px solid #ffffff80;box-shadow:inset 0 0 15px #0003;z-index:5}
+#knob{width:38%;height:38%;left:31%;top:31%;background:#dbe8f2aa;border:1px solid #fff9}
+#actions{position:fixed;right:max(var(--edge),env(safe-area-inset-right));bottom:max(var(--edge),env(safe-area-inset-bottom));display:grid;grid-template-columns:var(--action) var(--fireSize);grid-template-rows:var(--action) var(--action) var(--fireSize);gap:var(--gap);align-items:center;justify-items:center;pointer-events:none;z-index:5}
+#actions button{position:static;inset:auto;padding:0;margin:0;width:var(--action);height:var(--action);border-radius:50%;background:#182535bb;border:1.5px solid #e4eef1bb;color:#fff;display:grid;place-items:center;pointer-events:auto;touch-action:none;box-shadow:0 2px 7px #0005;outline:none;opacity:1}
+#actions button svg{width:55%;height:55%;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#actions button:active,#actions button[aria-pressed=true]{background:#2474b9e8;border-color:#fff}
+#actions #fire{grid-area:3/2;width:var(--fireSize);height:var(--fireSize);background:#b72f3aca;border:2px solid #fff}
+#actions #jump{grid-area:2/2}#actions #aim{grid-area:1/2}#actions #crouch{grid-area:2/1}#actions #reload{grid-area:3/1}
+#cross{font-size:0;width:22px;height:22px;z-index:3}#cross:before,#cross:after{content:"";position:absolute;left:50%;top:50%;background:white;box-shadow:0 0 2px #000;transform:translate(-50%,-50%)}#cross:before{width:18px;height:2px}#cross:after{width:2px;height:18px}
+body.ads #cross{width:32px;height:32px;border:1px solid #fff9;border-radius:50%}
+body.ads #cross:before{width:10px}body.ads #cross:after{height:10px}
+#help{max-width:54vw;pointer-events:none}
+#result{z-index:20}#rotateNotice{z-index:30}
+@media(pointer:coarse){#help{display:none}#cameraToggle,#soundToggle{font-size:11px!important;padding:6px 8px!important}#cameraToggle{top:86px!important}}
+@media(pointer:fine){#stick{opacity:.45}#actions{opacity:.75}#actions:hover{opacity:1}}
+</style></head><body>
+<div id="rotateNotice">Turn your phone sideways to play Arena Strike</div><canvas id="game"></canvas><div id="cross">+</div><div id="hud"><span id="health">HP 100</span><span id="score">YOU 0 : 0 BOT</span><span id="ammo">AMMO 12 / 12</span></div><button id="cameraToggle" aria-label="Change camera zoom" style="position:fixed;top:96px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation">CAM: MEDIUM</button><button id="soundToggle" aria-label="Toggle game sound" aria-pressed="true">SOUND ON</button><div id="help">WASD move · Shift run · Space jump · C crouch<br>Right click / Q aim · Left click / F fire · R reload</div><div id="stick"><div id="knob"></div></div><div id="actions"><button id="fire" aria-label="Fire" title="Fire"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/></svg></button><button id="jump" aria-label="Jump" title="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m7 12 5-4 4 3 4-2M12 8l-2 7-5 3m5-3 5 3 1 3M4 7V3m-2 2 2-2 2 2"/></svg></button><button id="aim" aria-label="Aim / scope" title="Aim / scope" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button><button id="crouch" aria-label="Crouch" title="Crouch" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="5" r="2"/><path d="m13 9-5 5 6 1 3 5h4M8 14l-3 5H2m11-10 3 3 4-1"/></svg></button><button id="reload" aria-label="Reload" title="Reload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8 8 0 0 0-14-3L3 9m0-6v6h6m-5 6a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg></button></div><div id="result"><div><h1 id="resultText"></h1><button id="again">Next round</button></div></div>
 <script src="https://cdn.babylonjs.com/babylon.js"></script><script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script><script>
 (()=>{'use strict';const canvas=document.getElementById('game'),engine=new BABYLON.Engine(canvas,true,{adaptToDeviceRatio:true}),scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.09,.13,.19,1);scene.collisionsEnabled=true;const camera=new BABYLON.FreeCamera('cam',new BABYLON.Vector3(0,2,-6),scene);camera.minZ=.1;camera.fov=.95;scene.activeCamera=camera;const hemi=new BABYLON.HemisphericLight('light',new BABYLON.Vector3(0,1,0),scene);hemi.intensity=.95;hemi.groundColor=new BABYLON.Color3(.38,.42,.5);const keyLight=new BABYLON.DirectionalLight('characterKey',new BABYLON.Vector3(-.6,-1,.5),scene);keyLight.intensity=.48;
 const mat=(name,color)=>{let m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=BABYLON.Color3.FromHexString(color);return m},floorMat=mat('floor','#45505c'),wallMat=mat('wall','#28323f'),coverMat=mat('cover','#806a4e'),playerMat=mat('player','#58b8ee'),botMat=mat('bot','#ef5656');
@@ -139,7 +157,7 @@ function buildFighter(root,primary,accent){
  S('weaponBody',weapon,0,0,.13,.082,.105,.38,P.hair,'box');
  S('weaponFront',weapon,0,.012,.345,.052,.052,.16,P.pocket,'box');
  S('weaponGrip',weapon,0,-.077,.045,.065,.115,.065,P.hair,'box');
- const rig={arms,legs,knees,elbows,hands,feet,body,head,weapon,phase:0,recoil:0,moveBlend:0,runBlend:0,lean:0};
+ const rig={arms,legs,knees,elbows,hands,feet,body,head,weapon,phase:0,recoil:0,moveBlend:0,runBlend:0,lean:0,stance:0};
  poseArms(rig,0,0,0);
  // Register real visible body meshes; the invisible movement capsule is never a bullet target.
  for(const mesh of root.getChildMeshes()){
@@ -151,11 +169,11 @@ function buildFighter(root,primary,accent){
  return rig;
 }
 // Fit both arms to the same animated weapon frame, preserving shoulder and elbow lengths.
-function poseArms(rig,aim,reload,recoil){
+function poseArms(rig,aim,reload,recoil,ads=0){
  const angle=aim+.45*reload-.13*recoil;
  const gun=rig.weapon;
  gun.rotation.x=angle;
- gun.position.set(.055+.04*reload,.43-.035*reload,.20-.028*recoil);
+ gun.position.set(.055+.04*reload+.028*ads,.43-.035*reload+.075*ads,.20-.028*recoil-.025*ads);
  const V=BABYLON.Vector3,Q=BABYLON.Quaternion;
  function downTo(dir){
   const n=dir.normalize(),d=Math.max(-1,Math.min(1,-n.y));
@@ -264,16 +282,32 @@ let footstepClock=0;
 
 const WALK_SPEED=2.65,RUN_SPEED=5.2,JUMP_GRAVITY=16,JUMP_SPEED=5.3,JUMP_PREP=.13,LAND_TIME=.20;
 const playerMotion={state:'ground',time:0,vy:0,grounded:true};
-let jumpQueued=false;
+let jumpQueued=false,crouchOn=false,adsOn=false,adsBlend=0;
+const CROUCH_SPEED=1.38,ADS_SPEED=1.95;
 let yaw=0,pitch=.08,hp=100,botHp=100,ammo=12,playerWins=0,botWins=0,ended=false,botCooldown=0,fireCooldown=0,reloadTimer=0;const keys={},stick={x:0,y:0};const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function setADS(value){adsOn=!!value&&!ended;document.getElementById('aim').setAttribute('aria-pressed',String(adsOn));document.body.classList.toggle('ads',adsOn);}
+function setCrouch(value){crouchOn=!!value&&!ended&&playerMotion.state==='ground'&&playerMotion.grounded;document.getElementById('crouch').setAttribute('aria-pressed',String(crouchOn));}
+for(const [id,action] of [['aim',()=>setADS(!adsOn)],['crouch',()=>setCrouch(!crouchOn)]]){
+ document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(!ended)action();});
+}
 function setCameraMode(mode){cameraMode=clamp(mode,0,CAMERA_PRESETS.length-1);document.getElementById('cameraToggle').textContent='CAM: '+CAMERA_PRESETS[cameraMode].name;}
 document.getElementById('cameraToggle').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();setCameraMode((cameraMode+1)%CAMERA_PRESETS.length);});
 canvas.addEventListener('wheel',e=>{e.preventDefault();setCameraMode(cameraMode+(e.deltaY>0?1:-1));},{passive:false});
-document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();if(!e.repeat)requestJump()}if(e.code==='KeyF'&&!e.repeat)fire();if(e.code==='KeyR')reload()});document.addEventListener('keyup',e=>keys[e.code]=false);document.addEventListener('mousedown',e=>{if(e.target===canvas&&e.button===0)fire()});
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();if(!e.repeat)requestJump()}if(e.code==='KeyF'&&!e.repeat)fire();if(e.code==='KeyC'&&!e.repeat)setCrouch(!crouchOn);if(e.code==='KeyQ'&&!e.repeat)setADS(!adsOn);if(e.code==='KeyR')reload()});document.addEventListener('keyup',e=>keys[e.code]=false);canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){if(e.button===0)fire();if(e.button===2){e.preventDefault();setADS(!adsOn);}}});
 document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();requestJump()});
-window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;stick.x=stick.y=0;knob.style.transform='none';jumpQueued=false;});function reload(){if(ended||reloadTimer>0||ammo===12)return;reloadTimer=1.5;SFX.play('reload');update()}
-let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;yaw+=(e.clientX-lastX)*.005;pitch=clamp(pitch+(e.clientY-lastY)*.004,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
-const pad=document.getElementById('stick'),knob=document.getElementById('knob');function padMove(e){const r=pad.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),l=Math.max(1,Math.hypot(dx,dy)),s=Math.min(l,42);stick.x=dx/l*s/42;stick.y=dy/l*s/42;knob.style.transform='translate('+stick.x*42+'px,'+stick.y*42+'px)'}pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padMove(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))padMove(e)});function padEnd(){stick.x=stick.y=0;knob.style.transform='none'}pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);const fireButton=document.getElementById('fire');let firingPointer=null;fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(firingPointer!==null)return;firingPointer=e.pointerId;fireButton.setPointerCapture(e.pointerId);fire()});function stopFiring(e){if(e.pointerId===firingPointer)firingPointer=null}fireButton.addEventListener('pointerup',stopFiring);fireButton.addEventListener('pointercancel',stopFiring);fireButton.addEventListener('lostpointercapture',stopFiring);document.getElementById('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
+window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;stick.x=stick.y=0;knob.style.transform='none';stickPointer=null;firingPointer=null;drag=false;aimPointer=null;jumpQueued=false;});function reload(){if(ended||reloadTimer>0||ammo===12)return;reloadTimer=1.5;SFX.play('reload');update()}
+let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;const sens=1-.55*adsBlend;yaw+=(e.clientX-lastX)*.005*sens;pitch=clamp(pitch+(e.clientY-lastY)*.004*sens,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
+const pad=document.getElementById('stick'),knob=document.getElementById('knob');let stickPointer=null;
+function padMove(e){
+ const r=pad.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),l=Math.hypot(dx,dy),radius=r.width*.30;
+ const scale=l>.001?Math.min(1,l/radius)/l:0;stick.x=dx*scale;stick.y=dy*scale;
+ knob.style.transform='translate('+stick.x*radius+'px,'+stick.y*radius+'px)';
+}
+pad.addEventListener('pointerdown',e=>{e.preventDefault();if(stickPointer!==null)return;stickPointer=e.pointerId;pad.setPointerCapture(e.pointerId);padMove(e);});
+pad.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)padMove(e)});
+function padEnd(e){if(e.pointerId!==stickPointer)return;stickPointer=null;stick.x=stick.y=0;knob.style.transform='none';}
+pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);pad.addEventListener('lostpointercapture',padEnd);
+const fireButton=document.getElementById('fire');let firingPointer=null;fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(firingPointer!==null)return;firingPointer=e.pointerId;fireButton.setPointerCapture(e.pointerId);fire()});function stopFiring(e){if(e.pointerId===firingPointer)firingPointer=null}fireButton.addEventListener('pointerup',stopFiring);fireButton.addEventListener('pointercancel',stopFiring);fireButton.addEventListener('lostpointercapture',stopFiring);document.getElementById('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
 function update(){document.getElementById('health').textContent='HP '+hp;document.getElementById('ammo').textContent=reloadTimer>0?'RELOADING '+Math.ceil(reloadTimer*10)/10+'s':'AMMO '+ammo+' / 12';document.getElementById('score').textContent='YOU '+playerWins+' : '+botWins+' BOT'}
 // Every solid world mesh blocks shots, regardless of its name. Decorative paint does not.
 const SHOT_RANGE=80,SHOT_EPS=.002;
@@ -340,7 +374,7 @@ function showImpact(hit){
 function tickImpacts(dt){
  for(const slot of impactPool)if(slot.life>0){slot.life-=dt;if(slot.life<=0)slot.mesh.setEnabled(false);}
 }
-function requestJump(){if(!ended&&playerMotion.grounded&&playerMotion.state==='ground')jumpQueued=true;}
+function requestJump(){if(!ended&&playerMotion.grounded&&playerMotion.state==='ground'){setCrouch(false);jumpQueued=true;}}
 function resetMotion(m){m.state='ground';m.time=0;m.vy=0;m.grounded=true;}
 function smooth01(t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
 function verticalStep(m,dt,wantsJump){
@@ -377,35 +411,35 @@ function movePlayer(dt,v,speed){
  if(vert.event)SFX.play(vert.event);if(result)SFX.play(result);
  return new BABYLON.Vector3(delta.x,0,delta.z);
 }
-function animateLocomotion(rig,dt,delta,yawAngle,motion){
+function animateLocomotion(rig,dt,delta,yawAngle,motion,crouching=false){
  const speed=delta.length()/Math.max(dt,.001);
  const moving=Math.min(1,speed/WALK_SPEED),running=Math.max(0,Math.min(1,(speed-WALK_SPEED)/(RUN_SPEED-WALK_SPEED)));
  const blend=1-Math.exp(-dt*13);
- rig.moveBlend+=(moving-rig.moveBlend)*blend;rig.runBlend+=(running-rig.runBlend)*blend;
+ rig.moveBlend+=(moving-rig.moveBlend)*blend;rig.runBlend+=(running-rig.runBlend)*blend;rig.stance+=((crouching&&motion?.state==='ground'?1:0)-rig.stance)*blend;
  const localF=delta.x*Math.sin(yawAngle)+delta.z*Math.cos(yawAngle);
  const localR=delta.x*Math.cos(yawAngle)-delta.z*Math.sin(yawAngle);
  const dir=localF<-.001?-1:1,side=delta.length()>.0001?localR/delta.length():0;
- const stride=.95+rig.runBlend*.48,prev=rig.phase;
+ const stance=rig.stance,stride=(.95+rig.runBlend*.48)*(1-.38*stance),prev=rig.phase;
  if(speed>.08)rig.phase+=delta.length()/stride*2*Math.PI;
  let crouch=0,air=0,landing=0;
  if(motion?.state==='prepare')crouch=smooth01(motion.time/JUMP_PREP);
  if(motion?.state==='air')air=Math.max(.2,Math.min(1,1-Math.abs(motion.vy)/JUMP_SPEED*.65));
  if(motion?.state==='land')landing=1-smooth01(motion.time/LAND_TIME);
  const activeAir=motion?.state==='air';
- const amp=(.39+.31*rig.runBlend)*rig.moveBlend;
+ const amp=(.39+.31*rig.runBlend)*rig.moveBlend*(1-.40*stance);
  const step=Math.sin(rig.phase),bob=(1-Math.cos(rig.phase*2))*.012*rig.moveBlend;
- const bend=.09+.63*crouch+.56*landing;
- let hipsY=-.10+bob-.095*crouch-.075*landing;
+ const bend=.09+.63*crouch+.56*landing+1.28*stance;
+ let hipsY=-.10+bob-.095*crouch-.075*landing-.24*stance;
  if(activeAir)hipsY=-.10+.015*air;
  rig.body.position.y=hipsY;
- const targetLean=activeAir?.10: .04+rig.runBlend*.13+crouch*.19+landing*.12;
+ const targetLean=activeAir?.10: .04+rig.runBlend*.13+crouch*.19+landing*.12+.15*stance;
  rig.lean+=(targetLean-rig.lean)*blend;
  rig.body.rotation.x=rig.lean*(localF<-.001?-.5:1);
  rig.body.rotation.z=-side*.065*rig.moveBlend;
  rig.head.rotation.x=-rig.body.rotation.x*.65;
  for(let i=0;i<2;i++){
   const sign=i===0?1:-1,cycle=step*sign;
-  let hip=cycle*amp*dir-bend*.5, knee=bend+Math.max(0,-cycle*dir)*(.35+.33*rig.runBlend)*rig.moveBlend;
+  let hip=cycle*amp*dir-bend*.5-.15*stance, knee=bend+Math.max(0,-cycle*dir)*(.35+.33*rig.runBlend)*rig.moveBlend;
   if(activeAir){hip=-.31*air+sign*.21*rig.moveBlend; knee=.35+.55*air+(i===0?.10:0);}
   rig.legs[i].rotation.set(hip,0,activeAir?0:side*.15*cycle*rig.moveBlend);
   rig.knees[i].rotation.x=knee;
@@ -416,8 +450,8 @@ function animateLocomotion(rig,dt,delta,yawAngle,motion){
 function calculateCameraFrame(){
  const direction=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
  const right=new BABYLON.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
- const anchor=player.position.add(new BABYLON.Vector3(0,LOOK_HEIGHT,0));
- const desired=anchor.subtract(direction.scale(cameraDistance)).add(right.scale(SHOULDER_OFFSET)).add(new BABYLON.Vector3(0,.24,0));
+ const anchor=player.position.add(new BABYLON.Vector3(0,LOOK_HEIGHT-.23*playerRig.stance+.08*adsBlend,0));
+ const desired=anchor.subtract(direction.scale(cameraDistance)).add(right.scale(SHOULDER_OFFSET-.28*adsBlend)).add(new BABYLON.Vector3(0,.24-.07*adsBlend,0));
  desired.y=Math.max(.38,desired.y);
  const delta=desired.subtract(anchor),length=delta.length(),offset=delta.scale(1/length);
  const hit=scene.pickWithRay(new BABYLON.Ray(anchor,offset,length),m=>m.checkCollisions&&m!==player&&m!==bot);
@@ -427,7 +461,7 @@ function fire(){
  if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;
  // Update the weapon pose and world matrices before tracing, including input-triggered shots.
  player.rotation.y=yaw;
- poseArms(playerRig,pitch-playerRig.body.rotation.x,0,0);
+ poseArms(playerRig,pitch-playerRig.body.rotation.x,0,0,adsBlend);
  refreshShotGeometry();
  const frame=calculateCameraFrame(),view=frame.anchor.add(frame.offset.scale(cameraSafe>0?Math.min(cameraSafe,frame.safe):frame.safe));
  const hit=resolveShot(player,playerRig,view,frame.direction);
@@ -435,15 +469,16 @@ function fire(){
  if(damageTarget(hit,bot)){botHp=Math.max(0,botHp-34);SFX.play('hit');if(botHp===0)finish(true);}
  update();
 }
-function finish(win){ended=true;reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null;SFX.play(win?'win':'lose')}
-document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;for(const rig of [playerRig,botRig]){rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=0;rig.body.position.y=-.10;rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);for(const joint of [...rig.legs,...rig.knees,...rig.feet])joint.rotation.set(0,0,0);}SFX.play('round');update()};
+function finish(win){ended=true;setADS(false);setCrouch(false);reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null;SFX.play(win?'win':'lose')}
+document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=0;rig.body.position.y=-.10;rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);for(const joint of [...rig.legs,...rig.knees,...rig.feet])joint.rotation.set(0,0,0);}SFX.play('round');update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tickImpacts(dt);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;
 let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);
 if(v.length()>1)v.normalize();
-const sprint=(keys.ShiftLeft||keys.ShiftRight||Math.hypot(stick.x,stick.y)>=.92)&&v.length()>.15;
+const sprint=!crouchOn&&!adsOn&&(keys.ShiftLeft||keys.ShiftRight||Math.hypot(stick.x,stick.y)>=.92)&&v.length()>.15;
 player.rotation.y=yaw;
-const movement=movePlayer(dt,v,sprint?RUN_SPEED:WALK_SPEED);
-if(animateLocomotion(playerRig,dt,movement,yaw,playerMotion))SFX.play('step');
+const movement=movePlayer(dt,v,crouchOn?CROUCH_SPEED:adsOn?ADS_SPEED:sprint?RUN_SPEED:WALK_SPEED);
+if(!playerMotion.grounded&&crouchOn)setCrouch(false);
+if(animateLocomotion(playerRig,dt,movement,yaw,playerMotion,crouchOn))SFX.play('step');
 const diffBefore=player.position.subtract(bot.position);diffBefore.y=0;
 const beforeBot=bot.position.clone(),botDist=diffBefore.length();
 bot.rotation.y=Math.atan2(diffBefore.x,diffBefore.z);
@@ -453,12 +488,14 @@ animateLocomotion(botRig,dt,botDelta,bot.rotation.y,null);
 for(const rig of [playerRig,botRig]){
  rig.recoil*=Math.exp(-dt*17);
  const aim=rig===playerRig?pitch:-Math.atan2(player.position.y-bot.position.y,Math.max(.001,botDist));
- poseArms(rig,aim-rig.body.rotation.x,rig===playerRig&&reloadTimer>0?Math.sin(Math.PI*reloadTimer/1.5):0,rig.recoil);
+ poseArms(rig,aim-rig.body.rotation.x,rig===playerRig&&reloadTimer>0?Math.sin(Math.PI*reloadTimer/1.5):0,rig.recoil,rig===playerRig?adsBlend:0);
 }
 // Character-relative orbit, smooth zoom and collision-aware camera positioning.
 const zoom=CAMERA_PRESETS[cameraMode],blend=1-Math.exp(-dt*10);
-cameraDistance+=(zoom.distance-cameraDistance)*blend;
-camera.fov+=(zoom.fov-camera.fov)*blend;
+adsBlend+=((adsOn?1:0)-adsBlend)*blend;
+const targetDistance=zoom.distance+(2.25-zoom.distance)*adsBlend,targetFov=zoom.fov+(.58-zoom.fov)*adsBlend;
+cameraDistance+=(targetDistance-cameraDistance)*blend;
+camera.fov+=(targetFov-camera.fov)*blend;
 const frame=calculateCameraFrame();
 const safe=frame.safe;
 cameraSafe=cameraSafe===0||safe<cameraSafe?safe:cameraSafe+(safe-cameraSafe)*blend;
