@@ -205,6 +205,16 @@ function combatPose(aim,reload,recoil,ads=0,low=0,breath=0){
 }
 function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
  const p=combatPose(aim,reload,recoil,ads,low,breath),gun=rig.weapon;
+ // Weapon-specific two-hand contact points, relative to the weapon pivot.
+ // The support hand stays on the fore-end; the firing hand stays at the grip.
+ const grips={
+  shotgun:{support:{x:-.042,y:-.025,z:.238},trigger:{x:.008,y:-.074,z:.043}},
+  rifle:{support:{x:-.038,y:-.032,z:.190},trigger:{x:.005,y:-.074,z:.043}},
+  sniper:{support:{x:-.040,y:-.030,z:.267},trigger:{x:.006,y:-.074,z:.043}}
+ };
+ const grip=grips[rig.weaponId]||grips.rifle;
+ p.left={x:grip.support.x+p.reach*(.008+p.magSide),y:grip.support.y+p.reach*(-.10-p.magDrop),z:grip.support.z-.033*p.reach};
+ p.right={...grip.trigger};
  gun.rotation.set(p.angle,p.yaw,p.roll);gun.position.set(p.x,p.y,p.z);
  rig.magazine.position.set(p.magSide,-.064-p.magDrop,.145);
  rig.magazine.rotation.z=.20*p.reach;
