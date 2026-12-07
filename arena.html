@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Arena Strike | Dream Games</title><style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html,body{overscroll-behavior:none;touch-action:none}body{margin:0;background:#10151d;color:#fff;font-family:system-ui;overflow:hidden}canvas{display:block;width:100vw;height:100dvh;touch-action:none}#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 1px 3px #000}#hud span{background:#10151dcc;padding:8px 12px;border-radius:8px}#help{position:fixed;top:52px;left:12px;background:#10151dbb;padding:8px;border-radius:8px;font-size:12px}#fire{position:fixed;right:25px;bottom:35px;width:88px;height:88px;border-radius:50%;border:2px solid white;background:#d23b3bc9;color:white;font-weight:800;touch-action:none}#stick{position:fixed;left:30px;bottom:32px;width:118px;height:118px;border:2px solid #ffffff77;background:#ffffff22;border-radius:50%;touch-action:none}#knob{position:absolute;left:36px;top:36px;width:42px;height:42px;background:#ffffffaa;border-radius:50%;pointer-events:none}#cross{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;font-size:25px}#soundToggle{position:fixed;top:58px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation}#rotateNotice{display:none;position:fixed;inset:0;z-index:30;background:#10151d;align-items:center;justify-content:center;text-align:center;padding:28px;font-size:20px}@media(orientation:portrait) and (pointer:coarse){#rotateNotice{display:flex}}#result{position:fixed;inset:0;background:#05070bdc;display:none;place-items:center;text-align:center}#result button{padding:12px 25px;background:#e94a4a;color:#fff;border:0;border-radius:9px}@media(pointer:fine){#stick,#fire{opacity:.35}}</style></head><body>
-<div id="rotateNotice">Turn your phone sideways to play Arena Strike</div><canvas id="game"></canvas><div id="cross">+</div><div id="hud"><span id="health">HP 100</span><span id="score">YOU 0 : 0 BOT</span><span id="ammo">AMMO 12 / 12</span></div><button id="soundToggle" aria-label="Toggle game sound" aria-pressed="true">SOUND ON</button><div id="help">WASD move · Mouse aim · Click / Space fire · R reload<br>Mobile: left joystick move · drag right side aim · FIRE</div><div id="stick"><div id="knob"></div></div><button id="fire">FIRE</button><button id="reload" style="position:fixed;right:116px;bottom:53px;padding:12px;border:1px solid #fff8;border-radius:12px;background:#24384bcc;color:white;touch-action:manipulation">RELOAD</button><div id="result"><div><h1 id="resultText"></h1><button id="again">Next round</button></div></div>
+<div id="rotateNotice">Turn your phone sideways to play Arena Strike</div><canvas id="game"></canvas><div id="cross">+</div><div id="hud"><span id="health">HP 100</span><span id="score">YOU 0 : 0 BOT</span><span id="ammo">AMMO 12 / 12</span></div><button id="cameraToggle" aria-label="Change camera zoom" style="position:fixed;top:96px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation">CAM: MEDIUM</button><button id="soundToggle" aria-label="Toggle game sound" aria-pressed="true">SOUND ON</button><div id="help">WASD move · Mouse aim · Click / Space fire · R reload<br>Mobile: left joystick move · drag right side aim · FIRE</div><div id="stick"><div id="knob"></div></div><button id="fire">FIRE</button><button id="reload" style="position:fixed;right:116px;bottom:53px;padding:12px;border:1px solid #fff8;border-radius:12px;background:#24384bcc;color:white;touch-action:manipulation">RELOAD</button><div id="result"><div><h1 id="resultText"></h1><button id="again">Next round</button></div></div>
 <script src="https://cdn.babylonjs.com/babylon.js"></script><script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script><script>
 (()=>{'use strict';const canvas=document.getElementById('game'),engine=new BABYLON.Engine(canvas,true,{adaptToDeviceRatio:true}),scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.09,.13,.19,1);scene.collisionsEnabled=true;const camera=new BABYLON.FreeCamera('cam',new BABYLON.Vector3(0,2,-6),scene);camera.minZ=.1;camera.fov=.95;scene.activeCamera=camera;const hemi=new BABYLON.HemisphericLight('light',new BABYLON.Vector3(0,1,0),scene);hemi.intensity=.95;hemi.groundColor=new BABYLON.Color3(.38,.42,.5);const keyLight=new BABYLON.DirectionalLight('characterKey',new BABYLON.Vector3(-.6,-1,.5),scene);keyLight.intensity=.48;
 const mat=(name,color)=>{let m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=BABYLON.Color3.FromHexString(color);return m},floorMat=mat('floor','#45505c'),wallMat=mat('wall','#28323f'),coverMat=mat('cover','#806a4e'),playerMat=mat('player','#58b8ee'),botMat=mat('bot','#ef5656');
@@ -107,15 +107,24 @@ function buildFighter(root,primary,accent){
  for(let i=0;i<15;i++){const a=i*Math.PI*2/15;const lock=L('hairLock'+i,head,Math.sin(a)*.105,.125+Math.sin(i*3)*.017,Math.cos(a)*.103,[[-.074,.005,.009,.015],[-.034,.026,.025,.009],[.019,.043,.034],[.055,.026,.022,-.009],[.078,.006,.008,-.015]],blue&&(i===0||i===2)?P.team:P.hair,1,10);lock.rotation.set(.55*Math.cos(a),a,.55*Math.sin(a));}
  if(blue){for(const side of [-1,1]){S('headphone'+side,body,side*.105,.59,.10,.092,.105,.063,P.hair);S('headphoneAccent'+side,body,side*.105,.59,.135,.063,.075,.018,P.team)}}
  else S('pendant',body,0,.43,.185,.045,.07,.018,P.sole,'box');
- const arms=[],legs=[],knees=[],elbows=[];
+ const arms=[],legs=[],knees=[],elbows=[],hands=[];
  for(const side of [-1,1]){
  const a=pivot('Shoulder'+side,body,side*.265,.49,0);arms.push(a);
- L('upperSleeve'+side,a,0,0,0,[[-.285,.079,.087],[-.235,.093,.102],[-.12,.106,.111],[-.035,.111,.105],[.045,.091,.085]],P.team);
+ L('upperSleeve'+side,a,0,0,0,[[-.298,.081,.087],[-.252,.088,.095],[-.16,.101,.104],[-.065,.106,.105],[.012,.102,.098],[.055,.078,.077]],P.team,.72);
  S('sleeveStripe'+side,a,side*.099,-.13,0,.018,.21,.105,P.white,'box');
  const e=pivot('Elbow'+side,a,0,-.26,0);elbows.push(e);
- L('forearm'+side,e,0,0,0,[[-.245,.063,.067],[-.21,.07,.078],[-.12,.083,.085],[-.035,.092,.096],[.035,.081,.09]],blue?P.white:P.skin);
- S('cuff'+side,e,0,-.20,0,.15,.055,.15,P.trim,'cylinder');
- L('glove'+side,e,0,0,0,[[-.315,.056,.046],[-.26,.067,.055],[-.21,.065,.061]],P.hair,.65);for(let f=0;f<4;f++)S('finger'+side+f,e,(f-1.5)*.027,-.327,.013,.027,.061,.034,P.skin);S('thumb'+side,e,side*.061,-.279,.033,.033,.071,.045,P.hair,'sphere',.18,0,side*.3);
+ L('forearm'+side,e,0,0,0,[[-.245,.051,.057],[-.21,.063,.065],[-.12,.077,.081],[-.035,.087,.09],[.05,.082,.086]],blue?P.white:P.skin,.8);
+ L('cuff'+side,e,0,0,0,[[-.245,.059,.062],[-.222,.066,.069],[-.205,.067,.070]],blue?P.trim:P.cloth,.72);
+ // The wrist follows a two-bone arm solve; fingers are curved around the grip.
+ const hand=pivot('Wrist'+side,body,0,0,0);hands.push(hand);
+ L('palm'+side,hand,0,0,0,[[-.054,.035,.025],[-.032,.052,.033],[.028,.050,.034],[.052,.035,.027]],P.hair,.62);
+ for(let f=0;f<4;f++){
+  const fy=-.038+f*.024;
+  S('gloveFinger'+side+f,hand,-side*.030,fy,.029,.048,.023,.038,P.hair,'sphere',0,side*.24,0);
+  S('fingerTip'+side+f,hand,-side*.012,fy,.047,.032,.020,.030,P.skin);
+ }
+ S('thumb'+side,hand,side*.043,.025,.018,.040,.064,.037,P.hair,'sphere',.25,0,-side*.48);
+ S('thumbTip'+side,hand,side*.035,.047,.037,.029,.035,.026,P.skin);
  const l=pivot('Hip'+side,body,side*.115,-.055,0);legs.push(l);
  L('thigh'+side,l,0,0,0,[[-.415,.104,.112],[-.36,.116,.122],[-.30,.112,.127],[-.23,.118,.123],[-.14,.125,.137],[-.04,.131,.136],[.055,.108,.119]],P.cloth);
  L('cargo'+side,l,side*.106,0,0,[[-.28,.043,.09],[-.25,.05,.098],[-.12,.05,.098],[-.10,.039,.085]],P.pocket,.54);S('pocketFlap'+side,l,side*.145,-.13,0,.025,.045,.17,fold,'box');
@@ -125,15 +134,52 @@ function buildFighter(root,primary,accent){
  L('shoe'+side,k,0,0,.052,[[-.416,.105,.151],[-.389,.103,.15],[-.35,.10,.133],[-.31,.082,.094,-.025],[-.28,.073,.081,-.035]],P.team,.64);L('sole'+side,k,0,0,.052,[[-.447,.099,.148],[-.438,.112,.159],[-.409,.109,.156]],P.sole,.6);S('toe'+side,k,0,-.373,.158,.179,.061,.095,P.white);S('outsole'+side,k,0,-.446,.052,.20,.014,.30,rubber,'box');
  for(let j=0;j<3;j++)S('lace'+side+j,k,0,-.303-j*.013,.09+j*.035,.12,.012,.021,P.white,'box');
  }
- const weapon=pivot('Weapon',elbows[1],0,-.26,.065);
- weapon.rotation.x=Math.PI/2;
- S('weaponBody',weapon,0,0,.12,.10,.13,.43,P.hair,'box');
- S('weaponFront',weapon,0,.015,.37,.055,.055,.13,P.pocket,'box');
- return {arms,legs,knees,elbows,body,head,weapon,phase:0};
+ const weapon=pivot('Weapon',body,.055,.43,.20);
+ S('weaponBody',weapon,0,0,.13,.082,.105,.38,P.hair,'box');
+ S('weaponFront',weapon,0,.012,.345,.052,.052,.16,P.pocket,'box');
+ S('weaponGrip',weapon,0,-.077,.045,.065,.115,.065,P.hair,'box');
+ const rig={arms,legs,knees,elbows,hands,body,head,weapon,phase:0,recoil:0};
+ poseArms(rig,0,0,0);
+ return rig;
 }
+// Fit both arms to the same animated weapon frame, preserving shoulder and elbow lengths.
+function poseArms(rig,aim,reload,recoil){
+ const angle=aim+.45*reload-.13*recoil;
+ const gun=rig.weapon;
+ gun.rotation.x=angle;
+ gun.position.set(.055+.04*reload,.43-.035*reload,.20-.028*recoil);
+ const V=BABYLON.Vector3,Q=BABYLON.Quaternion;
+ function downTo(dir){
+  const n=dir.normalize(),d=Math.max(-1,Math.min(1,-n.y));
+  if(d<-.9999)return new Q(1,0,0,0);
+  const q=new Q(-n.z,0,n.x,1+d);q.normalize();return q;
+ }
+ const c=Math.cos(angle),sn=Math.sin(angle);
+ for(let i=0;i<2;i++){
+  const side=i===0?-1:1, a=rig.arms[i],e=rig.elbows[i],hand=rig.hands[i];
+  const local=i===1?new V(.005,-.074,.043):new V(-.038,-.032,.178-.075*reload);
+  const target=gun.position.add(new V(local.x,local.y*c-local.z*sn,local.y*sn+local.z*c));
+  const shoulder=a.position,delta=target.subtract(shoulder),distance=delta.length(),axis=delta.scale(1/Math.max(distance,.0001));
+  const upper=.26,lower=.235,d=Math.max(.06,Math.min(upper+lower-.003,distance));
+  const wrist=shoulder.add(axis.scale(d));
+  const along=(upper*upper-lower*lower+d*d)/(2*d);
+  const bend=Math.sqrt(Math.max(0,upper*upper-along*along));
+  const pole=new V(side*.65,-1,-.18);
+  const plane=pole.subtract(axis.scale(V.Dot(pole,axis))).normalize();
+  const elbow=shoulder.add(axis.scale(along)).add(plane.scale(bend));
+  const qa=downTo(elbow.subtract(shoulder)),qb=downTo(wrist.subtract(elbow));
+  a.rotationQuaternion=qa;
+  e.rotationQuaternion=new Q(-qa.x,-qa.y,-qa.z,qa.w).multiply(qb);
+  hand.position.copyFrom(wrist);
+  hand.rotation.set(angle,0,side*.10);
+ }
+}
+
 const playerRig=buildFighter(player,'#2563EB','#1E40AF'),botRig=buildFighter(bot,'#D6001C','#8B000E');
 // Keep the visible model aligned with its 2-unit collision capsule; never scale the root.
-const CAMERA_DISTANCE=3.65,CAMERA_HEIGHT=1.35,CAMERA_CLEARANCE=.35,SHOULDER_OFFSET=.70,LOOK_HEIGHT=.45;
+const CAMERA_PRESETS=[{name:'CLOSE',distance:2.75,fov:1.03},{name:'MEDIUM',distance:3.35,fov:.97},{name:'FAR',distance:4.35,fov:.94}];
+let cameraMode=1,cameraDistance=3.35,cameraSafe=0;
+const CAMERA_CLEARANCE=.24,SHOULDER_OFFSET=.72,LOOK_HEIGHT=.34;
 
 
 // Lightweight procedural audio; nothing downloads. Mobile browsers unlock audio after an input gesture.
@@ -207,15 +253,28 @@ const SFX=(()=>{
 let footstepClock=0;
 
 let gait=0;
-let yaw=0,pitch=0,hp=100,botHp=100,ammo=12,playerWins=0,botWins=0,ended=false,botCooldown=0,fireCooldown=0,reloadTimer=0;const keys={},stick={x:0,y:0};const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+let yaw=0,pitch=.08,hp=100,botHp=100,ammo=12,playerWins=0,botWins=0,ended=false,botCooldown=0,fireCooldown=0,reloadTimer=0;const keys={},stick={x:0,y:0};const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function setCameraMode(mode){cameraMode=clamp(mode,0,CAMERA_PRESETS.length-1);document.getElementById('cameraToggle').textContent='CAM: '+CAMERA_PRESETS[cameraMode].name;}
+document.getElementById('cameraToggle').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();setCameraMode((cameraMode+1)%CAMERA_PRESETS.length);});
+canvas.addEventListener('wheel',e=>{e.preventDefault();setCameraMode(cameraMode+(e.deltaY>0?1:-1));},{passive:false});
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();fire()}if(e.code==='KeyR')reload()});document.addEventListener('keyup',e=>keys[e.code]=false);document.addEventListener('mousedown',e=>{if(e.target===canvas)fire()});function reload(){if(ended||reloadTimer>0||ammo===12)return;reloadTimer=1.5;SFX.play('reload');update()}
 let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;yaw+=(e.clientX-lastX)*.005;pitch=clamp(pitch+(e.clientY-lastY)*.004,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
 const pad=document.getElementById('stick'),knob=document.getElementById('knob');function padMove(e){const r=pad.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),l=Math.max(1,Math.hypot(dx,dy)),s=Math.min(l,42);stick.x=dx/l*s/42;stick.y=dy/l*s/42;knob.style.transform='translate('+stick.x*42+'px,'+stick.y*42+'px)'}pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padMove(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))padMove(e)});function padEnd(){stick.x=stick.y=0;knob.style.transform='none'}pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);const fireButton=document.getElementById('fire');let firingPointer=null;fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(firingPointer!==null)return;firingPointer=e.pointerId;fireButton.setPointerCapture(e.pointerId);fire()});function stopFiring(e){if(e.pointerId===firingPointer)firingPointer=null}fireButton.addEventListener('pointerup',stopFiring);fireButton.addEventListener('pointercancel',stopFiring);fireButton.addEventListener('lostpointercapture',stopFiring);document.getElementById('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
 function update(){document.getElementById('health').textContent='HP '+hp;document.getElementById('ammo').textContent=reloadTimer>0?'RELOADING '+Math.ceil(reloadTimer*10)/10+'s':'AMMO '+ammo+' / 12';document.getElementById('score').textContent='YOU '+playerWins+' : '+botWins+' BOT'}
 function clearLine(from,to){const delta=to.subtract(from),ray=new BABYLON.Ray(from,delta.normalize(),delta.length());const hit=scene.pickWithRay(ray,m=>m.name.startsWith('cover')||m.name.startsWith('boundary')||m.name.startsWith('cornerPillar'));return !hit.hit}
-function fire(){if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;ammo--;fireCooldown=.24;SFX.play('shot');const origin=player.position.add(new BABYLON.Vector3(0,.5,0)),dir=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),to=bot.position.add(new BABYLON.Vector3(0,.5,0));const t=BABYLON.Vector3.Dot(to.subtract(origin),dir);if(t>0&&BABYLON.Vector3.Distance(origin.add(dir.scale(t)),to)<.85&&clearLine(origin,to)){botHp-=34;SFX.play('hit');if(botHp<=0)finish(true)}update()}
+function calculateCameraFrame(){
+ const direction=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+ const right=new BABYLON.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ const anchor=player.position.add(new BABYLON.Vector3(0,LOOK_HEIGHT,0));
+ const desired=anchor.subtract(direction.scale(cameraDistance)).add(right.scale(SHOULDER_OFFSET)).add(new BABYLON.Vector3(0,.24,0));
+ desired.y=Math.max(.38,desired.y);
+ const delta=desired.subtract(anchor),length=delta.length(),offset=delta.scale(1/length);
+ const hit=scene.pickWithRay(new BABYLON.Ray(anchor,offset,length),m=>m.checkCollisions&&m!==player&&m!==bot);
+ return {anchor,offset,direction,safe:hit.hit?Math.max(.12,hit.distance-CAMERA_CLEARANCE):length};
+}
+function fire(){if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;ammo--;fireCooldown=.24;playerRig.recoil=1;SFX.play('shot');const origin=player.position.add(new BABYLON.Vector3(0,.5,0)),frame=calculateCameraFrame(),dir=frame.direction,view=frame.anchor.add(frame.offset.scale(cameraSafe>0?Math.min(cameraSafe,frame.safe):frame.safe)),to=bot.position.add(new BABYLON.Vector3(0,.5,0));const t=BABYLON.Vector3.Dot(to.subtract(view),dir);if(t>0&&BABYLON.Vector3.Distance(view.add(dir.scale(t)),to)<.85&&clearLine(origin,to)&&clearLine(view,to)){botHp-=34;SFX.play('hit');if(botHp<=0)finish(true)}update()}
 function finish(win){ended=true;reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null;SFX.play(win?'win':'lose')}
-document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;SFX.play('round');update()};
+document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;playerRig.recoil=botRig.recoil=0;SFX.play('round');update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);if(v.length()>1)v.normalize();player.moveWithCollisions(v.scale(dt*5.2));player.position.x=clamp(player.position.x,-14.8,14.8);player.position.z=clamp(player.position.z,-14.8,14.8);
 if(v.length()>.18){footstepClock+=dt*v.length();if(footstepClock>=.43){footstepClock=0;SFX.play('step')}}else footstepClock=0;
 for(const rig of [playerRig,botRig]){
@@ -224,24 +283,21 @@ for(const rig of [playerRig,botRig]){
  const swing=Math.sin(rig.phase)*.44*moving;
  rig.legs[0].rotation.x=-swing;rig.legs[1].rotation.x=swing;
  rig.knees[0].rotation.x=Math.max(0,swing)*.65;rig.knees[1].rotation.x=Math.max(0,-swing)*.65;
- rig.arms[0].rotation.x=-.36+swing*.35;rig.arms[1].rotation.x=-.85;
- rig.elbows[0].rotation.x=-.7;rig.elbows[1].rotation.x=-.72;
+ rig.recoil*=Math.exp(-dt*17);
+ poseArms(rig,rig===playerRig?pitch:0,rig===playerRig&&reloadTimer>0?Math.sin(Math.PI*reloadTimer/1.5):0,rig.recoil);
  rig.body.position.y=-.10+Math.abs(Math.sin(rig.phase))*.025*moving;
 }
 player.rotation.y=yaw;
 bot.rotation.y=Math.atan2(player.position.x-bot.position.x,player.position.z-bot.position.z);
-// Shoulder camera: cast against map cover and walls so geometry cannot hide the player.
-const forward=new BABYLON.Vector3(Math.sin(yaw),0,Math.cos(yaw));
-const right=new BABYLON.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
-const cameraTarget=player.position.add(new BABYLON.Vector3(0,LOOK_HEIGHT,0));
-const desiredCamera=player.position.add(right.scale(SHOULDER_OFFSET)).add(new BABYLON.Vector3(0,CAMERA_HEIGHT,0)).subtract(forward.scale(CAMERA_DISTANCE));
-const cameraOffset=desiredCamera.subtract(cameraTarget),cameraLength=cameraOffset.length();
-const cameraRay=new BABYLON.Ray(cameraTarget,cameraOffset.normalize(),cameraLength);
-const cameraHit=scene.pickWithRay(cameraRay,m=>m.checkCollisions&&m!==player&&m!==bot&&m.name!=='arena');
-const safeDistance=cameraHit.hit?Math.max(.8,cameraHit.distance-CAMERA_CLEARANCE):cameraLength;
-camera.position.copyFrom(cameraTarget.add(cameraOffset.normalize().scale(safeDistance)));
-const aimDirection=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
-camera.setTarget(camera.position.add(aimDirection.scale(20)));
-const diff=player.position.subtract(bot.position),distance=diff.length();if(distance>6){let dir=diff.normalize();bot.moveWithCollisions(dir.scale(dt*1.8))}botCooldown-=dt;if(distance<18&&botCooldown<=0&&clearLine(bot.position.add(new BABYLON.Vector3(0,.5,0)),player.position.add(new BABYLON.Vector3(0,.5,0)))){botCooldown=1.4;SFX.play('enemy');hp=Math.max(0,hp-12);SFX.play('damage');update();if(hp===0)finish(false)}});
+// Character-relative orbit, smooth zoom and collision-aware camera positioning.
+const zoom=CAMERA_PRESETS[cameraMode],blend=1-Math.exp(-dt*10);
+cameraDistance+=(zoom.distance-cameraDistance)*blend;
+camera.fov+=(zoom.fov-camera.fov)*blend;
+const frame=calculateCameraFrame();
+const safe=frame.safe;
+cameraSafe=cameraSafe===0||safe<cameraSafe?safe:cameraSafe+(safe-cameraSafe)*blend;
+camera.position.copyFrom(frame.anchor.add(frame.offset.scale(Math.min(cameraSafe,safe))));
+camera.setTarget(camera.position.add(frame.direction.scale(20)));
+const diff=player.position.subtract(bot.position),distance=diff.length();if(distance>6){let dir=diff.normalize();bot.moveWithCollisions(dir.scale(dt*1.8))}botCooldown-=dt;if(distance<18&&botCooldown<=0&&clearLine(bot.position.add(new BABYLON.Vector3(0,.5,0)),player.position.add(new BABYLON.Vector3(0,.5,0)))){botCooldown=1.4;botRig.recoil=1;SFX.play('enemy');hp=Math.max(0,hp-12);SFX.play('damage');update();if(hp===0)finish(false)}});
 engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());update()})();
 </script></body></html>
