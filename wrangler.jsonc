@@ -34,6 +34,10 @@
       {
         "name": "ARENA_LOBBY",
         "class_name": "ArenaLobby"
+      },
+      {
+        "name": "ARENA_COMBAT",
+        "class_name": "ArenaCombat"
       }
     ]
   },
@@ -48,6 +52,12 @@
       "tag": "arena-lobby-v1",
       "new_sqlite_classes": [
         "ArenaLobby"
+      ]
+    },
+    {
+      "tag": "arena-combat-v1",
+      "new_sqlite_classes": [
+        "ArenaCombat"
       ]
     }
   ]
