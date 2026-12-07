@@ -140,6 +140,13 @@ function buildFighter(root,primary,accent){
  S('weaponGrip',weapon,0,-.077,.045,.065,.115,.065,P.hair,'box');
  const rig={arms,legs,knees,elbows,hands,body,head,weapon,phase:0,recoil:0};
  poseArms(rig,0,0,0);
+ // Register real visible body meshes; the invisible movement capsule is never a bullet target.
+ for(const mesh of root.getChildMeshes()){
+  let n=mesh,weaponPart=false;
+  while(n&&n!==root){if(n===weapon){weaponPart=true;break;}n=n.parent;}
+  mesh.metadata={...(mesh.metadata||{}),shotOwner:root,shotBody:!weaponPart,blocksShots:weaponPart};
+  mesh.isPickable=true;
+ }
  return rig;
 }
 // Fit both arms to the same animated weapon frame, preserving shoulder and elbow lengths.
@@ -261,7 +268,71 @@ document.addEventListener('contextmenu',e=>e.preventDefault());document.addEvent
 let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;yaw+=(e.clientX-lastX)*.005;pitch=clamp(pitch+(e.clientY-lastY)*.004,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
 const pad=document.getElementById('stick'),knob=document.getElementById('knob');function padMove(e){const r=pad.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),l=Math.max(1,Math.hypot(dx,dy)),s=Math.min(l,42);stick.x=dx/l*s/42;stick.y=dy/l*s/42;knob.style.transform='translate('+stick.x*42+'px,'+stick.y*42+'px)'}pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padMove(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))padMove(e)});function padEnd(){stick.x=stick.y=0;knob.style.transform='none'}pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);const fireButton=document.getElementById('fire');let firingPointer=null;fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(firingPointer!==null)return;firingPointer=e.pointerId;fireButton.setPointerCapture(e.pointerId);fire()});function stopFiring(e){if(e.pointerId===firingPointer)firingPointer=null}fireButton.addEventListener('pointerup',stopFiring);fireButton.addEventListener('pointercancel',stopFiring);fireButton.addEventListener('lostpointercapture',stopFiring);document.getElementById('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
 function update(){document.getElementById('health').textContent='HP '+hp;document.getElementById('ammo').textContent=reloadTimer>0?'RELOADING '+Math.ceil(reloadTimer*10)/10+'s':'AMMO '+ammo+' / 12';document.getElementById('score').textContent='YOU '+playerWins+' : '+botWins+' BOT'}
-function clearLine(from,to){const delta=to.subtract(from),ray=new BABYLON.Ray(from,delta.normalize(),delta.length());const hit=scene.pickWithRay(ray,m=>m.name.startsWith('cover')||m.name.startsWith('boundary')||m.name.startsWith('cornerPillar'));return !hit.hit}
+// Every solid world mesh blocks shots, regardless of its name. Decorative paint does not.
+const SHOT_RANGE=80,SHOT_EPS=.002;
+function isShotBlocker(mesh,shooter){
+ if(!mesh.isEnabled()||!mesh.isVisible||mesh.visibility<=0)return false;
+ const info=mesh.metadata||{};
+ if(mesh===shooter||info.shotOwner===shooter)return false;
+ return mesh.checkCollisions===true||info.blocksShots===true||info.shotBody===true;
+}
+function hitRay(from,dir,range,shooter,worldOnly=false){
+ if(range<=0||dir.lengthSquared()<1e-10)return null;
+ const hit=scene.pickWithRay(new BABYLON.Ray(from,dir.normalizeToNew(),range),m=>{
+  if(!isShotBlocker(m,shooter))return false;
+  return !worldOnly||!(m.metadata&&m.metadata.shotOwner);
+ },false);
+ return hit&&hit.hit&&hit.pickedMesh&&hit.distance<=range+SHOT_EPS?hit:null;
+}
+function refreshShotGeometry(){
+ for(const m of scene.meshes){if(m.checkCollisions||m.metadata?.shotOwner||m.metadata?.blocksShots)m.computeWorldMatrix(true);}
+}
+function weaponMuzzle(rig){
+ rig.weapon.computeWorldMatrix(true);
+ return BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(0,.012,.425),rig.weapon.getWorldMatrix());
+}
+// Prevent a protruding weapon from firing through a solid object when pressed against it.
+function muzzleGuard(shooter,rig){
+ rig.body.computeWorldMatrix(true);
+ const chest=BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(0,.43,0),rig.body.getWorldMatrix());
+ const muzzle=weaponMuzzle(rig),delta=muzzle.subtract(chest);
+ const obstruction=hitRay(chest,delta,delta.length(),shooter,true);
+ return {muzzle,obstruction};
+}
+function resolveShot(shooter,rig,aimFrom,aimDirection){
+ const aim=aimDirection.normalizeToNew();
+ const guard=muzzleGuard(shooter,rig);
+ if(guard.obstruction)return guard.obstruction;
+ // Camera/AI selects the actual first surface. Then trace again from the weapon,
+ // so a camera looking around cover cannot shoot through the cover.
+ const sight=hitRay(aimFrom,aim,SHOT_RANGE,shooter);
+ const point=sight?sight.pickedPoint:aimFrom.add(aim.scale(SHOT_RANGE));
+ const delta=point.subtract(guard.muzzle);
+ if(BABYLON.Vector3.Dot(delta,aim)<=0||delta.lengthSquared()<1e-8)return null;
+ return hitRay(guard.muzzle,delta,Math.min(SHOT_RANGE,delta.length()+.04),shooter);
+}
+function damageTarget(hit,target){
+ return !!(hit&&hit.pickedMesh&&hit.pickedMesh.metadata?.shotOwner===target&&hit.pickedMesh.metadata?.shotBody===true);
+}
+// Reuse a small pool of impact markers instead of creating unbounded objects.
+const impactPool=[],impactStone=mat('impactStone','#e4c7a0'),impactBody=mat('impactBody','#ff9f53');
+impactStone.emissiveColor=new BABYLON.Color3(.35,.24,.13);
+impactBody.emissiveColor=new BABYLON.Color3(.55,.19,.04);
+for(let i=0;i<8;i++){
+ const m=BABYLON.MeshBuilder.CreateSphere('shotImpact'+i,{diameter:.075,segments:5},scene);
+ m.isPickable=false;m.checkCollisions=false;m.setEnabled(false);impactPool.push({mesh:m,life:0});
+}
+let impactIndex=0;
+function showImpact(hit){
+ if(!hit||!hit.pickedPoint)return;
+ const slot=impactPool[impactIndex++%impactPool.length];
+ slot.mesh.position.copyFrom(hit.pickedPoint);
+ slot.mesh.material=hit.pickedMesh.metadata?.shotBody?impactBody:impactStone;
+ slot.mesh.setEnabled(true);slot.life=.18;
+}
+function tickImpacts(dt){
+ for(const slot of impactPool)if(slot.life>0){slot.life-=dt;if(slot.life<=0)slot.mesh.setEnabled(false);}
+}
 function calculateCameraFrame(){
  const direction=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
  const right=new BABYLON.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
@@ -272,10 +343,21 @@ function calculateCameraFrame(){
  const hit=scene.pickWithRay(new BABYLON.Ray(anchor,offset,length),m=>m.checkCollisions&&m!==player&&m!==bot);
  return {anchor,offset,direction,safe:hit.hit?Math.max(.12,hit.distance-CAMERA_CLEARANCE):length};
 }
-function fire(){if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;ammo--;fireCooldown=.24;playerRig.recoil=1;SFX.play('shot');const origin=player.position.add(new BABYLON.Vector3(0,.5,0)),frame=calculateCameraFrame(),dir=frame.direction,view=frame.anchor.add(frame.offset.scale(cameraSafe>0?Math.min(cameraSafe,frame.safe):frame.safe)),to=bot.position.add(new BABYLON.Vector3(0,.5,0));const t=BABYLON.Vector3.Dot(to.subtract(view),dir);if(t>0&&BABYLON.Vector3.Distance(view.add(dir.scale(t)),to)<.85&&clearLine(origin,to)&&clearLine(view,to)){botHp-=34;SFX.play('hit');if(botHp<=0)finish(true)}update()}
+function fire(){
+ if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;
+ // Update the weapon pose and world matrices before tracing, including input-triggered shots.
+ player.rotation.y=yaw;
+ poseArms(playerRig,pitch,0,0);
+ refreshShotGeometry();
+ const frame=calculateCameraFrame(),view=frame.anchor.add(frame.offset.scale(cameraSafe>0?Math.min(cameraSafe,frame.safe):frame.safe));
+ const hit=resolveShot(player,playerRig,view,frame.direction);
+ ammo--;fireCooldown=.24;playerRig.recoil=1;SFX.play('shot');showImpact(hit);
+ if(damageTarget(hit,bot)){botHp=Math.max(0,botHp-34);SFX.play('hit');if(botHp===0)finish(true);}
+ update();
+}
 function finish(win){ended=true;reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null;SFX.play(win?'win':'lose')}
 document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;playerRig.recoil=botRig.recoil=0;SFX.play('round');update()};
-scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);if(v.length()>1)v.normalize();player.moveWithCollisions(v.scale(dt*5.2));player.position.x=clamp(player.position.x,-14.8,14.8);player.position.z=clamp(player.position.z,-14.8,14.8);
+scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tickImpacts(dt);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);if(v.length()>1)v.normalize();player.moveWithCollisions(v.scale(dt*5.2));player.position.x=clamp(player.position.x,-14.8,14.8);player.position.z=clamp(player.position.z,-14.8,14.8);
 if(v.length()>.18){footstepClock+=dt*v.length();if(footstepClock>=.43){footstepClock=0;SFX.play('step')}}else footstepClock=0;
 for(const rig of [playerRig,botRig]){
  const moving=rig===playerRig?Math.min(1,v.length()):Math.min(1,BABYLON.Vector3.Distance(player.position,bot.position)>6?.5:0);
@@ -298,6 +380,24 @@ const safe=frame.safe;
 cameraSafe=cameraSafe===0||safe<cameraSafe?safe:cameraSafe+(safe-cameraSafe)*blend;
 camera.position.copyFrom(frame.anchor.add(frame.offset.scale(Math.min(cameraSafe,safe))));
 camera.setTarget(camera.position.add(frame.direction.scale(20)));
-const diff=player.position.subtract(bot.position),distance=diff.length();if(distance>6){let dir=diff.normalize();bot.moveWithCollisions(dir.scale(dt*1.8))}botCooldown-=dt;if(distance<18&&botCooldown<=0&&clearLine(bot.position.add(new BABYLON.Vector3(0,.5,0)),player.position.add(new BABYLON.Vector3(0,.5,0)))){botCooldown=1.4;botRig.recoil=1;SFX.play('enemy');hp=Math.max(0,hp-12);SFX.play('damage');update();if(hp===0)finish(false)}});
+const diff=player.position.subtract(bot.position),distance=diff.length();
+if(distance>6){let dir=diff.normalize();bot.moveWithCollisions(dir.scale(dt*1.8))}
+botCooldown-=dt;
+if(distance<18&&botCooldown<=0){
+ botCooldown=1.4;
+ bot.rotation.y=Math.atan2(player.position.x-bot.position.x,player.position.z-bot.position.z);
+ const target=player.position.add(new BABYLON.Vector3(0,.28,0));
+ const base=bot.position.add(new BABYLON.Vector3(0,.32,0));
+ const delta=target.subtract(base);
+ const botPitch=-Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+ poseArms(botRig,botPitch,0,0);
+ refreshShotGeometry();
+ const origin=weaponMuzzle(botRig);
+ const direction=target.subtract(origin);
+ const hit=resolveShot(bot,botRig,origin,direction);
+ botRig.recoil=1;SFX.play('enemy');showImpact(hit);
+ if(damageTarget(hit,player)){hp=Math.max(0,hp-12);SFX.play('damage');update();if(hp===0)finish(false);}
+}});
+
 engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());update()})();
 </script></body></html>
