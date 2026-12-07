@@ -157,7 +157,9 @@ function buildFighter(root,primary,accent){
  S('weaponBody',weapon,0,0,.13,.082,.105,.38,P.hair,'box');
  S('weaponFront',weapon,0,.012,.345,.052,.052,.16,P.pocket,'box');
  S('weaponGrip',weapon,0,-.077,.045,.065,.115,.065,P.hair,'box');
- const rig={arms,legs,knees,elbows,hands,feet,body,head,weapon,phase:0,recoil:0,moveBlend:0,runBlend:0,lean:0,stance:0,dirX:0,dirZ:1,animTime:0,animState:'idle'};
+ const magazine=pivot('Magazine',weapon,0,-.064,.145);
+ S('magazineShell',magazine,0,-.052,0,.063,.13,.073,P.pocket,'box');
+ const rig={arms,legs,knees,elbows,hands,feet,body,head,weapon,magazine,phase:0,recoil:0,moveBlend:0,runBlend:0,lean:0,stance:0,dirX:0,dirZ:1,animTime:0,animState:'idle'};
  poseArms(rig,0,0,0);
  // Register real visible body meshes; the invisible movement capsule is never a bullet target.
  for(const mesh of root.getChildMeshes()){
@@ -168,39 +170,54 @@ function buildFighter(root,primary,accent){
  }
  return rig;
 }
-// Fit both arms to the same animated weapon frame, preserving shoulder and elbow lengths.
-function poseArms(rig,aim,reload,recoil,ads=0){
- const angle=aim+.45*reload-.13*recoil;
- const gun=rig.weapon;
- gun.rotation.x=angle;
- gun.position.set(.055+.04*reload+.028*ads,.43-.035*reload+.075*ads,.20-.028*recoil-.025*ads);
- const V=BABYLON.Vector3,Q=BABYLON.Quaternion;
- function downTo(dir){
-  const n=dir.normalize(),d=Math.max(-1,Math.min(1,-n.y));
-  if(d<-.9999)return new Q(1,0,0,0);
-  const q=new Q(-n.z,0,n.x,1+d);q.normalize();return q;
+// Combat poses: low ready, shoulder aim, recoil recovery, staged reload.
+function combatPose(aim,reload,recoil,ads=0,low=0,breath=0){
+ const p=Math.max(0,Math.min(1,reload)),kick=Math.max(0,Math.min(1,recoil))**2;
+ const envelope=p>0?smooth01(p/.18)*(1-smooth01((p-.76)/.24)):0;
+ let reach=0,magDrop=0,magSide=0;
+ if(p>0){
+  reach=smooth01(p/.23)*(1-smooth01((p-.78)/.20));
+  magDrop=.115*smooth01((p-.24)/.17)*(1-smooth01((p-.55)/.17));
+  magSide=-.045*smooth01((p-.32)/.17)*(1-smooth01((p-.55)/.17));
  }
- const c=Math.cos(angle),sn=Math.sin(angle);
+ const angle=aim+.32*low+.38*envelope-.115*kick;
+ const roll=-.25*envelope+.045*low;
+ const yaw=-.07*envelope;
+ return {angle,roll,yaw,x:.055+.022*ads+.03*envelope,
+  y:.43+.075*ads-.09*low-.038*envelope+.008*kick+.003*breath,
+  z:.20-.025*ads-.035*kick-.028*low,
+  reach,magDrop,magSide,kick,
+  left:{x:-.038+reach*(.008+magSide),y:-.032+reach*(-.10-magDrop),z:.178-.033*reach},
+  right:{x:.005,y:-.074,z:.043}};
+}
+function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
+ const p=combatPose(aim,reload,recoil,ads,low,breath),gun=rig.weapon;
+ gun.rotation.set(p.angle,p.yaw,p.roll);gun.position.set(p.x,p.y,p.z);
+ rig.magazine.position.set(p.magSide,-.064-p.magDrop,.145);
+ rig.magazine.rotation.z=.20*p.reach;
+ const V=BABYLON.Vector3,Q=BABYLON.Quaternion;
+ const matrix=BABYLON.Matrix.RotationYawPitchRoll(p.yaw,p.angle,p.roll);
  for(let i=0;i<2;i++){
-  const side=i===0?-1:1, a=rig.arms[i],e=rig.elbows[i],hand=rig.hands[i];
-  const local=i===1?new V(.005,-.074,.043):new V(-.038,-.032,.178-.075*reload);
-  const target=gun.position.add(new V(local.x,local.y*c-local.z*sn,local.y*sn+local.z*c));
+  const side=i===0?-1:1,a=rig.arms[i],e=rig.elbows[i],hand=rig.hands[i],g=i===1?p.right:p.left;
+  const local=V.TransformNormal(new V(g.x,g.y,g.z),matrix);
+  const target=gun.position.add(local);
   const shoulder=a.position,delta=target.subtract(shoulder),distance=delta.length(),axis=delta.scale(1/Math.max(distance,.0001));
   const upper=.26,lower=.235,d=Math.max(.06,Math.min(upper+lower-.003,distance));
   const wrist=shoulder.add(axis.scale(d));
   const along=(upper*upper-lower*lower+d*d)/(2*d);
   const bend=Math.sqrt(Math.max(0,upper*upper-along*along));
-  const pole=new V(side*.65,-1,-.18);
-  const plane=pole.subtract(axis.scale(V.Dot(pole,axis))).normalize();
+  const pole=new V(side*(.53-.17*ads),-1,-.18);
+  let plane=pole.subtract(axis.scale(V.Dot(pole,axis)));
+  if(plane.lengthSquared()<1e-6)plane=new V(0,0,1).subtract(axis.scale(axis.z));
+  plane.normalize();
   const elbow=shoulder.add(axis.scale(along)).add(plane.scale(bend));
-  const qa=downTo(elbow.subtract(shoulder)),qb=downTo(wrist.subtract(elbow));
-  a.rotationQuaternion=qa;
-  e.rotationQuaternion=new Q(-qa.x,-qa.y,-qa.z,qa.w).multiply(qb);
+  // Independent wrist orientation keeps the grip stable during body movement.
+  const qa=animationDownTo(elbow.subtract(shoulder)),qb=animationDownTo(wrist.subtract(elbow));
+  a.rotationQuaternion=qa;e.rotationQuaternion=invertQ(qa).multiply(qb);
   hand.position.copyFrom(wrist);
-  hand.rotation.set(angle,0,side*.10);
+  hand.rotation.set(p.angle,p.yaw,p.roll+side*.09+(i===0?.14*p.reach:0));
  }
 }
-
 const playerRig=buildFighter(player,'#2563EB','#1E40AF'),botRig=buildFighter(bot,'#D6001C','#8B000E');
 // Keep the visible model aligned with its 2-unit collision capsule; never scale the root.
 const CAMERA_PRESETS=[{name:'CLOSE',distance:2.75,fov:1.03},{name:'MEDIUM',distance:3.35,fov:.97},{name:'FAR',distance:4.35,fov:.94}];
@@ -356,6 +373,15 @@ function damageTarget(hit,target){
  return !!(hit&&hit.pickedMesh&&hit.pickedMesh.metadata?.shotOwner===target&&hit.pickedMesh.metadata?.shotBody===true);
 }
 // Reuse a small pool of impact markers instead of creating unbounded objects.
+const muzzleFlashMat=mat('muzzleFlashMaterial','#ffd48b');muzzleFlashMat.emissiveColor=new BABYLON.Color3(1,.70,.22);
+for(const rig of [playerRig,botRig]){
+ const flash=BABYLON.MeshBuilder.CreateSphere(rig.weapon.name+'Flash',{diameter:.10,segments:5},scene);
+ flash.parent=rig.weapon;flash.position.set(0,.012,.47);flash.scaling.set(.7,.7,1.7);
+ flash.material=muzzleFlashMat;flash.isPickable=false;flash.checkCollisions=false;flash.setEnabled(false);
+ rig.flash=flash;rig.flashTime=0;
+}
+function flashShot(rig){rig.flashTime=.055;rig.flash.setEnabled(true);}
+function tickFlash(rig,dt){rig.flashTime=Math.max(0,rig.flashTime-dt);if(rig.flashTime===0)rig.flash.setEnabled(false);}
 const impactPool=[],impactStone=mat('impactStone','#e4c7a0'),impactBody=mat('impactBody','#ff9f53');
 impactStone.emissiveColor=new BABYLON.Color3(.35,.24,.13);
 impactBody.emissiveColor=new BABYLON.Color3(.55,.19,.04);
@@ -544,12 +570,12 @@ function fire(){
  refreshShotGeometry();
  const frame=calculateCameraFrame(),view=frame.anchor.add(frame.offset.scale(cameraSafe>0?Math.min(cameraSafe,frame.safe):frame.safe));
  const hit=resolveShot(player,playerRig,view,frame.direction);
- ammo--;fireCooldown=.24;playerRig.recoil=1;SFX.play('shot');showImpact(hit);
+ ammo--;fireCooldown=.24;playerRig.recoil=1;flashShot(playerRig);SFX.play('shot');showImpact(hit);
  if(damageTarget(hit,bot)){botHp=Math.max(0,botHp-34);SFX.play('hit');if(botHp===0)finish(true);}
  update();
 }
 function finish(win){ended=true;setADS(false);setCrouch(false);reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null;SFX.play(win?'win':'lose')}
-document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=0;rig.body.position.set(0,-.164,0);rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);rig.dirX=0;rig.dirZ=1;rig.animTime=0;rig.animState='idle';for(const joint of [...rig.legs,...rig.knees,...rig.feet]){joint.rotationQuaternion=null;joint.rotation.set(0,0,0);}}SFX.play('round');update()};
+document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=0;rig.body.position.set(0,-.164,0);rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);rig.dirX=0;rig.dirZ=1;rig.animTime=0;rig.animState='idle';rig.flashTime=0;rig.flash.setEnabled(false);for(const joint of [...rig.legs,...rig.knees,...rig.feet]){joint.rotationQuaternion=null;joint.rotation.set(0,0,0);}}SFX.play('round');update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);tickImpacts(dt);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=12;SFX.play('ready')}update()}if(ended)return;const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;
 let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);
 if(v.length()>1)v.normalize();
@@ -565,9 +591,12 @@ if(botDist>6)bot.moveWithCollisions(diffBefore.scale(dt*1.8/botDist));
 const botDelta=bot.position.subtract(beforeBot);botDelta.y=0;
 animateLocomotion(botRig,dt,botDelta,bot.rotation.y,null);
 for(const rig of [playerRig,botRig]){
- rig.recoil*=Math.exp(-dt*17);
+ rig.recoil=Math.max(0,rig.recoil-dt/.24);tickFlash(rig,dt);
  const aim=rig===playerRig?pitch:-Math.atan2(player.position.y-bot.position.y,Math.max(.001,botDist));
- poseArms(rig,aim-rig.body.rotation.x,rig===playerRig&&reloadTimer>0?Math.sin(Math.PI*reloadTimer/1.5):0,rig.recoil,rig===playerRig?adsBlend:0);
+ const reloadProgress=rig===playerRig&&reloadTimer>0?Math.max(.001,1-reloadTimer/1.5):0;
+ const aiming=rig===playerRig?adsBlend:0;
+ const low=rig===playerRig&&fireCooldown<=0&&reloadTimer<=0?rig.runBlend*(1-aiming):0;
+ poseArms(rig,aim-rig.body.rotation.x,reloadProgress,rig.recoil,aiming,low,Math.sin(rig.animTime*2.4)*(1-rig.moveBlend));
 }
 // Character-relative orbit, smooth zoom and collision-aware camera positioning.
 const zoom=CAMERA_PRESETS[cameraMode],blend=1-Math.exp(-dt*10);
@@ -595,7 +624,7 @@ if(distance<18&&botCooldown<=0){
  const origin=weaponMuzzle(botRig);
  const direction=target.subtract(origin);
  const hit=resolveShot(bot,botRig,origin,direction);
- botRig.recoil=1;SFX.play('enemy');showImpact(hit);
+ botRig.recoil=1;flashShot(botRig);SFX.play('enemy');showImpact(hit);
  if(damageTarget(hit,player)){hp=Math.max(0,hp-12);SFX.play('damage');update();if(hp===0)finish(false);}
 }});
 
