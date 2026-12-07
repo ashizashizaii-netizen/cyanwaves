@@ -29,7 +29,7 @@ export class ArenaCombat extends DurableObject{
     const roster=body.roster;
     if(!Array.isArray(roster)||![2,4].includes(roster.length)||roster.some(p=>!p||!uuid.test(p.id)||!token.test(p.actor)||p.bot||!["Blue","Red"].includes(p.team))||new Set(roster.map(p=>p.actor)).size!==roster.length||new Set(roster.map(p=>p.id)).size!==roster.length||roster.filter(p=>p.team==="Blue").length!==roster.length/2)return json({error:"Invalid roster"},400);
     if(record){const same=roster.length===record.roster.length&&roster.every(p=>record.roster.some(q=>p.actor===q.actor&&p.id===q.id&&p.team===q.team));return json({ok:same},same?200:409);}
-    record={roster,created:now,state:createCombat(roster,now),last:{}};save();return json({ok:true});
+    record={roster,created:now,state:createCombat(roster,now),last:{},ready:{},startAt:null};save();return json({ok:true});
    }
    const actor=(request.headers.get("Authorization")||"").slice(7);
    if(!token.test(actor))return json({error:"Invalid session"},401);
@@ -40,9 +40,17 @@ export class ArenaCombat extends DurableObject{
    if(op!=="/state"&&op!=="/input")return json({error:"Unknown operation"},404);
    if(now-(record.last[player.id]||0)<35)return json({error:"Too many requests"},429);
    record.last[player.id]=now;
-   advanceCombat(record.state,now);
-   if(op==="/input"&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
-   save();return json({selfId:player.id,combat:combatSnapshot(record.state)});
+   record.ready ||= {};
+   record.ready[player.id]=true;
+   if(!record.startAt&&record.roster.every(p=>record.ready[p.id])){
+    record.startAt=now+2000;record.state=createCombat(record.roster,record.startAt);
+   }
+   if(record.startAt&&now>=record.startAt){
+    advanceCombat(record.state,now);
+    const own=record.state.players.find(p=>p.id===player.id);
+    if(op==="/input"&&own.hp>0&&!record.state.winner&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
+   }
+   save();return json({selfId:player.id,serverTime:now,startAt:record.startAt,readyCount:Object.keys(record.ready).length,combat:combatSnapshot(record.state)});
   });}catch(e){console.error("Arena combat:",e?.message);return json({error:"Combat unavailable"},503);}
  }
 }
