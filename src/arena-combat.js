@@ -1,0 +1,48 @@
+import { DurableObject } from "cloudflare:workers";
+import { createCombat, combatInput, advanceCombat, combatSnapshot } from "./arena-combat-state.js";
+const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const token=/^[a-f0-9]{64}$/;
+export async function arenaCombat(request,env){
+ if(request.method!=="POST")return json({error:"Method not allowed"},405);
+ if(request.headers.get("Origin")!==new URL(request.url).origin)return json({error:"Cross-origin request rejected"},403);
+ const auth=request.headers.get("Authorization")||"";
+ if(!/^Bearer [a-f0-9]{64}$/.test(auth))return json({error:"Invalid session"},401);
+ if(!(request.headers.get("Content-Type")||"").includes("application/json"))return json({error:"JSON required"},415);
+ const raw=await request.text();if(raw.length>1024)return json({error:"Request too large"},413);
+ let body;try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+ if(!body||!uuid.test(body.matchId||"")||!["state","input"].includes(body.op))return json({error:"Invalid combat request"},400);
+ if(!env.ARENA_COMBAT)return json({error:"Combat unavailable"},503);
+ return env.ARENA_COMBAT.get(env.ARENA_COMBAT.idFromName(body.matchId)).fetch("https://internal/"+body.op,{method:"POST",headers:{"Authorization":auth,"Content-Type":"application/json"},body:JSON.stringify({input:body.input})});
+}
+export class ArenaCombat extends DurableObject{
+ constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS combat (id INTEGER PRIMARY KEY,data TEXT NOT NULL)");}
+ async fetch(request){
+  const op=new URL(request.url).pathname,now=Date.now();
+  let body;try{body=await request.json();}catch{return json({error:"Invalid JSON"},400);}
+  if(!body||typeof body!=="object")return json({error:"Invalid request"},400);
+  try{return this.storage.transactionSync(()=>{
+   const row=this.sql.exec("SELECT data FROM combat WHERE id=1").toArray()[0];
+   let record=row?JSON.parse(row.data):null;
+   const save=()=>this.sql.exec("INSERT INTO combat(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",JSON.stringify(record));
+   if(op==="/init"){
+    const roster=body.roster;
+    if(!Array.isArray(roster)||![2,4].includes(roster.length)||roster.some(p=>!p||!uuid.test(p.id)||!token.test(p.actor)||p.bot||!["Blue","Red"].includes(p.team))||new Set(roster.map(p=>p.actor)).size!==roster.length||new Set(roster.map(p=>p.id)).size!==roster.length||roster.filter(p=>p.team==="Blue").length!==roster.length/2)return json({error:"Invalid roster"},400);
+    if(record){const same=roster.length===record.roster.length&&roster.every(p=>record.roster.some(q=>p.actor===q.actor&&p.id===q.id&&p.team===q.team));return json({ok:same},same?200:409);}
+    record={roster,created:now,state:createCombat(roster,now),last:{}};save();return json({ok:true});
+   }
+   const actor=(request.headers.get("Authorization")||"").slice(7);
+   if(!token.test(actor))return json({error:"Invalid session"},401);
+   if(!record)return json({error:"Match not initialized"},404);
+   const player=record.roster.find(p=>p.actor===actor);
+   if(!player)return json({error:"Not a match member"},403);
+   if(now-record.created>600000)return json({error:"Match expired"},410);
+   if(op!=="/state"&&op!=="/input")return json({error:"Unknown operation"},404);
+   if(now-(record.last[player.id]||0)<35)return json({error:"Too many requests"},429);
+   record.last[player.id]=now;
+   advanceCombat(record.state,now);
+   if(op==="/input"&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
+   save();return json({selfId:player.id,combat:combatSnapshot(record.state)});
+  });}catch(e){console.error("Arena combat:",e?.message);return json({error:"Combat unavailable"},503);}
+ }
+}
