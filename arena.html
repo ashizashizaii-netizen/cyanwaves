@@ -45,6 +45,8 @@ function buildFighter(root,primary,accent){
  return {arms,legs};
 }
 const playerRig=buildFighter(player,'#3b8dbb','#26394c'),botRig=buildFighter(bot,'#bc4c4c','#4a2931');
+// Keep the visible model aligned with its 2-unit collision capsule; never scale the root.
+const CAMERA_DISTANCE=5.8,CAMERA_HEIGHT=2.5,CAMERA_CLEARANCE=.35;
 
 let gait=0;
 let yaw=0,pitch=0,hp=100,botHp=100,ammo=12,playerWins=0,botWins=0,ended=false,botCooldown=0,fireCooldown=0,reloadTimer=0;const keys={},stick={x:0,y:0};const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -52,7 +54,7 @@ document.addEventListener('contextmenu',e=>e.preventDefault());document.addEvent
 let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;yaw+=(e.clientX-lastX)*.005;pitch=clamp(pitch+(e.clientY-lastY)*.004,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
 const pad=document.getElementById('stick'),knob=document.getElementById('knob');function padMove(e){const r=pad.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),l=Math.max(1,Math.hypot(dx,dy)),s=Math.min(l,42);stick.x=dx/l*s/42;stick.y=dy/l*s/42;knob.style.transform='translate('+stick.x*42+'px,'+stick.y*42+'px)'}pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padMove(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))padMove(e)});function padEnd(){stick.x=stick.y=0;knob.style.transform='none'}pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);const fireButton=document.getElementById('fire');let firingPointer=null;fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(firingPointer!==null)return;firingPointer=e.pointerId;fireButton.setPointerCapture(e.pointerId);fire()});function stopFiring(e){if(e.pointerId===firingPointer)firingPointer=null}fireButton.addEventListener('pointerup',stopFiring);fireButton.addEventListener('pointercancel',stopFiring);fireButton.addEventListener('lostpointercapture',stopFiring);document.getElementById('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
 function update(){document.getElementById('health').textContent='HP '+hp;document.getElementById('ammo').textContent=reloadTimer>0?'RELOADING '+Math.ceil(reloadTimer*10)/10+'s':'AMMO '+ammo+' / 12';document.getElementById('score').textContent='YOU '+playerWins+' : '+botWins+' BOT'}
-function clearLine(from,to){const ray=new BABYLON.Ray(from,to.subtract(from).normalize(),BABYLON.Vector3.Distance(from,to));const hit=scene.pickWithRay(ray,m=>m.name.startsWith('cover')||m.name.startsWith('boundary'));return !hit.hit}
+function clearLine(from,to){const delta=to.subtract(from),ray=new BABYLON.Ray(from,delta.normalize(),delta.length());const hit=scene.pickWithRay(ray,m=>m.name.startsWith('cover')||m.name.startsWith('boundary')||m.name.startsWith('cornerPillar'));return !hit.hit}
 function fire(){if(ended||fireCooldown>0||reloadTimer>0||ammo<=0)return;ammo--;fireCooldown=.24;const origin=player.position.add(new BABYLON.Vector3(0,.5,0)),dir=new BABYLON.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),to=bot.position.add(new BABYLON.Vector3(0,.5,0));const t=BABYLON.Vector3.Dot(to.subtract(origin),dir);if(t>0&&BABYLON.Vector3.Distance(origin.add(dir.scale(t)),to)<.85&&clearLine(origin,to)){botHp-=34;if(botHp<=0)finish(true)}update()}
 function finish(win){ended=true;reloadTimer=0;if(win)playerWins++;else botWins++;update();document.getElementById('resultText').textContent=win?'ROUND WON':'ROUND LOST';document.getElementById('result').style.display='grid';firingPointer=null}
 document.getElementById('again').onclick=()=>{ended=false;hp=100;botHp=100;ammo=12;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';update()};
@@ -67,7 +69,15 @@ for(const rig of [playerRig,botRig]){
 player.rotation.y=yaw;
 function distanceForRig(){return 0.35;}
 
-camera.position.copyFrom(player.position.add(new BABYLON.Vector3(-Math.sin(yaw)*5,3.1,-Math.cos(yaw)*5)));camera.setTarget(player.position.add(new BABYLON.Vector3(Math.sin(yaw)*8,1.3-Math.sin(pitch)*8,Math.cos(yaw)*8)));
+// Shoulder camera: cast against map cover and walls so geometry cannot hide the player.
+const cameraTarget=player.position.add(new BABYLON.Vector3(0,.65,0));
+const desiredCamera=player.position.add(new BABYLON.Vector3(-Math.sin(yaw)*CAMERA_DISTANCE,CAMERA_HEIGHT,-Math.cos(yaw)*CAMERA_DISTANCE));
+const cameraOffset=desiredCamera.subtract(cameraTarget),cameraLength=cameraOffset.length();
+const cameraRay=new BABYLON.Ray(cameraTarget,cameraOffset.normalize(),cameraLength);
+const cameraHit=scene.pickWithRay(cameraRay,m=>m.checkCollisions&&m!==player&&m!==bot&&m.name!=='arena');
+const safeDistance=cameraHit.hit?Math.max(1.3,cameraHit.distance-CAMERA_CLEARANCE):cameraLength;
+camera.position.copyFrom(cameraTarget.add(cameraOffset.normalize().scale(safeDistance)));
+camera.setTarget(cameraTarget.add(new BABYLON.Vector3(Math.sin(yaw)*8,Math.max(-3,1.2-Math.sin(pitch)*8),Math.cos(yaw)*8)));
 const diff=player.position.subtract(bot.position),distance=diff.length();if(distance>6){let dir=diff.normalize();bot.moveWithCollisions(dir.scale(dt*1.8))}botCooldown-=dt;if(distance<18&&botCooldown<=0&&clearLine(bot.position.add(new BABYLON.Vector3(0,.5,0)),player.position.add(new BABYLON.Vector3(0,.5,0)))){botCooldown=1.4;hp=Math.max(0,hp-12);update();if(hp===0)finish(false)}});
 engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());update()})();
 </script></body></html>
