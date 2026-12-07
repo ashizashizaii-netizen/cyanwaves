@@ -196,9 +196,9 @@ function combatPose(aim,reload,recoil,ads=0,low=0,breath=0){
  const angle=aim*(1-.8*low)+.88*low+.38*envelope-.115*kick;
  const roll=-.25*envelope+.045*low;
  const yaw=-.07*envelope;
- return {angle,roll,yaw,x:.055+.022*ads+.03*envelope,
-  y:.43+.075*ads-.185*low-.038*envelope+.008*kick+.003*breath,
-  z:.20-.025*ads-.035*kick-.085*low,
+ return {angle,roll,yaw,x:.065+.022*ads+.03*envelope,
+  y:.39+.075*ads-.14*low-.038*envelope+.008*kick+.003*breath,
+  z:.30-.025*ads-.035*kick-.06*low,
   reach,magDrop,magSide,kick,
   left:{x:-.038+reach*(.008+magSide),y:-.032+reach*(-.10-magDrop),z:.178-.033*reach},
   right:{x:.005,y:-.074,z:.043}};
@@ -227,11 +227,15 @@ function poseArms(rig,aim,reload,recoil,ads=0,low=0,breath=0){
   const local=V.TransformNormal(new V(g.x,g.y,g.z),matrix);
   const target=gun.position.add(local);
   const shoulder=a.position,delta=target.subtract(shoulder),distance=delta.length(),axis=delta.scale(1/Math.max(distance,.0001));
-  const upper=.26,lower=.245,d=Math.max(.06,Math.min(upper+lower-.002,distance));
-  const wrist=shoulder.add(axis.scale(d));
+  // Match the wrist to the actual gun contact, rather than pulling it off the gun
+  // when the shoulder-to-grip distance exceeds the old fixed arm lengths.
+  const wrist=target;
+  const upper=Math.max(.26,distance*.54+.012),lower=Math.max(.245,distance*.50+.012);
+  const d=Math.max(.06,Math.min(upper+lower-.002,distance));
   const along=(upper*upper-lower*lower+d*d)/(2*d);
   const bend=Math.sqrt(Math.max(0,upper*upper-along*along));
-  const pole=new V(side*(.50-.13*ads),-.85,-.30);
+  // Elbows stay outside the torso instead of folding both forearms over the chest.
+  const pole=new V(side*(.85-.12*ads),-.48,-.12);
   let plane=pole.subtract(axis.scale(V.Dot(pole,axis)));
   if(plane.lengthSquared()<1e-6)plane=new V(0,0,1).subtract(axis.scale(axis.z));
   plane.normalize();
