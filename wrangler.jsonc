@@ -30,6 +30,10 @@
       {
         "name": "LEADERBOARD",
         "class_name": "LeaderboardStore"
+      },
+      {
+        "name": "ARENA_LOBBY",
+        "class_name": "ArenaLobby"
       }
     ]
   },
@@ -38,6 +42,12 @@
       "tag": "leaderboard-v1",
       "new_sqlite_classes": [
         "LeaderboardStore"
+      ]
+    },
+    {
+      "tag": "arena-lobby-v1",
+      "new_sqlite_classes": [
+        "ArenaLobby"
       ]
     }
   ]
