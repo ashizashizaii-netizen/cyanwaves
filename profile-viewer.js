@@ -83,32 +83,57 @@
     engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 0);
-    const camera = new B.FreeCamera('previewCamera', new B.Vector3(0, 1.22, 4.6), scene);
-    camera.setTarget(new B.Vector3(0, 0.99, 0));
-    camera.fov = 0.57;
+    const camera = new B.FreeCamera('previewCamera', new B.Vector3(0, 1.22, 4.18), scene);
+    camera.setTarget(new B.Vector3(0, 0.91, 0));
+    camera.fov = 0.59;
     const fill = new B.HemisphericLight('fill', new B.Vector3(0, 1, 1), scene);
-    fill.intensity = 0.9;
+    fill.intensity = 0.63;
+    fill.groundColor = B.Color3.FromHexString('#4d4652');
     const key = new B.DirectionalLight('key', new B.Vector3(0.6, -1, -1), scene);
-    key.intensity = 1.25;
+    key.intensity = 0.78;
+    key.diffuse = B.Color3.FromHexString('#fff1e3');
+    const rim = new B.DirectionalLight('rim', new B.Vector3(-0.7, -0.5, 1), scene);
+    rim.diffuse = B.Color3.FromHexString('#b7a8e8');
+    rim.intensity = 0.41;
 
-    const stage = B.MeshBuilder.CreateCylinder('stage', { height: 0.07, diameter: 1.7, tessellation: 48 }, scene);
+    const stage = B.MeshBuilder.CreateCylinder('stage', { height: 0.07, diameter: 1.56, tessellation: 48 }, scene);
     stage.position.y = -0.035;
     const stageMaterial = new B.StandardMaterial('stageMaterial', scene);
-    stageMaterial.diffuseColor = B.Color3.FromHexString('#553473');
+    stageMaterial.diffuseColor = B.Color3.FromHexString('#383044');
     stage.material = stageMaterial;
 
+    const shadowTexture = new B.DynamicTexture('contactShadow', 128, scene, false);
+    const shadowContext = shadowTexture.getContext();
+    const gradient = shadowContext.createRadialGradient(64, 64, 9, 64, 64, 63);
+    gradient.addColorStop(0, 'rgba(5, 3, 9, 0.65)');
+    gradient.addColorStop(1, 'rgba(5, 3, 9, 0)');
+    shadowContext.fillStyle = gradient;
+    shadowContext.fillRect(0, 0, 128, 128);
+    shadowTexture.hasAlpha = true;
+    shadowTexture.update();
+    const shadowMaterial = new B.StandardMaterial('contactShadowMaterial', scene);
+    shadowMaterial.diffuseTexture = shadowTexture;
+    shadowMaterial.useAlphaFromDiffuseTexture = true;
+    shadowMaterial.disableLighting = true;
+    shadowMaterial.emissiveColor = B.Color3.White();
+    const shadow = B.MeshBuilder.CreateGround('contactShadow', {width: 0.9, height: 0.75}, scene);
+    shadow.position.y = 0.002;
+    shadow.material = shadowMaterial;
+
+
     for (const [name, primary, accent] of [
-      ['Blue', '#2563EB', '#1E40AF'],
-      ['Red', '#D6001C', '#8B000E']
+      ['Blue', '#2f5b9c', '#263d62'],
+      ['Red', '#a03645', '#652b37']
     ]) {
       const root = new B.TransformNode(name, scene);
-      root.position.y = 1;
-      const rig = createArenaFighter(scene, root, primary, accent, name === 'Blue');
+      root.position.y = 0.97;
+      const rig = createArenaFighter(scene, root, primary, accent, name === 'Blue', true);
       rig.weapon.setEnabled(false);
       rig.arms.forEach((arm, index) => {
         const side = index === 0 ? -1 : 1;
-        arm.rotation.z = side * 0.12;
-        rig.elbows[index].rotation.x = -0.13;
+        arm.rotation.set(index === 0 ? 0.02 : -0.08, 0, side * 0.15);
+        rig.elbows[index].rotation.x = index === 0 ? -0.18 : -0.27;
+        rig.feet[index].rotation.y = side * 0.09;
         const hand = rig.hands[index];
         hand.parent = rig.elbows[index];
         hand.position.set(0, -0.26, 0);
