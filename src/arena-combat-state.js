@@ -1,7 +1,7 @@
-// Server-authoritative horizontal combat preview. Speeds match the existing animation clips.
+// Server-authoritative arena combat and vertical movement. Speeds match the existing animation clips.
 export function createCombat(players, now) {
  const slots={Blue:0,Red:0};
- return {time:now,startedAt:now,winner:null,players:players.map(p=>({id:p.id,team:p.team,bot:!!p.bot,x:(slots[p.team]++===0?-3:3),z:p.team==="Blue"?-11:11,hp:100,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw:p.team==="Blue"?0:Math.PI,sprint:false,fire:false,reload:false,at:now}}))};
+ return {time:now,startedAt:now,winner:null,players:players.map(p=>({id:p.id,team:p.team,bot:!!p.bot,x:(slots[p.team]++===0?-3:3),z:p.team==="Blue"?-11:11,hp:100,y:1,vy:0,motion:'ground',motionTime:0,crouch:false,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw:p.team==="Blue"?0:Math.PI,sprint:false,ads:false,pitch:0,crouch:false,fire:false,reload:false,at:now}}))};
 }
 
 export function combatInput(state,id,input,now) {
@@ -10,7 +10,8 @@ export function combatInput(state,id,input,now) {
  if(input.weapon!==undefined&&!["rifle","shotgun","sniper"].includes(input.weapon))return false;
  const x=Math.max(-1,Math.min(1,input.x)),z=Math.max(-1,Math.min(1,input.z)),n=Math.max(1,Math.hypot(x,z));
  if(input.weapon&&p.weapon!==input.weapon){p.weapon=input.weapon;p.reloadUntil=0;p.reloadWeapon=null;p.nextFire=Math.max(p.nextFire,now+220);}
- p.input={seq:input.seq,x:x/n,z:z/n,yaw:Math.atan2(Math.sin(input.yaw),Math.cos(input.yaw)),sprint:input.sprint===true,fire:input.fire===true,reload:input.reload===true,at:now};
+ if(input.jump===true&&(p.motion||'ground')==='ground'){p.motion='prepare';p.motionTime=0;p.crouch=false;}
+ p.input={seq:input.seq,x:x/n,z:z/n,yaw:Math.atan2(Math.sin(input.yaw),Math.cos(input.yaw)),sprint:input.sprint===true,ads:input.ads===true,pitch:Number.isFinite(input.pitch)?Math.max(-.6,Math.min(.6,input.pitch)):0,crouch:input.crouch===true,fire:input.fire===true,reload:input.reload===true,at:now};
  return true;
 }
 
@@ -41,8 +42,13 @@ export function advanceCombat(state,now) {
      p.input={...p.input,x:mx,z:mz,yaw,sprint:d>12,fire:visible&&d<22,reload:p.ammo[p.weapon]===0,at:t};
     }else p.input={...p.input,x:0,z:0,fire:false,reload:false,at:t};
    }
-   const i=p.input,active=t-i.at<=300;
-   if(active){const speed=i.sprint?2.93554:1.20792,dx=i.x*speed*dt/1000,dz=i.z*speed*dt/1000;
+   const i=p.input,active=t-i.at<=300,seconds=dt/1000;
+   p.y??=1;p.vy??=0;p.motion??='ground';p.motionTime??=0;p.motionTime+=seconds;
+   if(p.motion==='prepare'&&p.motionTime>=.13){p.motion='air';p.motionTime=0;p.vy=5.3;}
+   if(p.motion==='air'){p.y+=p.vy*seconds-8*seconds*seconds;p.vy-=16*seconds;if(p.y<=1){p.y=1;p.vy=0;p.motion='land';p.motionTime=0;}}
+   if(p.motion==='land'&&p.motionTime>=.20){p.motion='ground';p.motionTime=0;}
+   p.crouch=p.motion==='ground'&&active&&i.crouch===true;
+   if(active){const speed=(p.crouch?.85:i.ads?.95:i.sprint?2.93554:1.20792)*(p.motion==='prepare'?.62:p.motion==='land'?.8:1),dx=i.x*speed*dt/1000,dz=i.z*speed*dt/1000;
     const free=(x,z)=>clear(x,z)&&!state.players.some(q=>q!==p&&q.hp>0&&Math.hypot(x-q.x,z-q.z)<.9);
     if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;}
    if(p.reloadUntil&&t>=p.reloadUntil){p.ammo[p.reloadWeapon]=specs[p.reloadWeapon].cap;p.reloadUntil=0;p.reloadWeapon=null;}
@@ -55,8 +61,11 @@ export function advanceCombat(state,now) {
    if(!i.fire||p.reloadUntil||t<p.nextFire||p.ammo[p.weapon]<=0)continue;
    p.ammo[p.weapon]--;p.shots++;p.nextFire=t+(p.bot?Math.max(950,w.cool):w.cool);
    const aim=i.yaw+(p.bot?Math.sin(p.shots*2.4+p.x)*.10:0);const dx=Math.sin(aim),dz=Math.cos(aim);
-   let distance=Math.min(w.range,...boxes.map(([a,b,h])=>rayBox(p.x,p.z,dx,dz,a,b,h))),target=null;
-   for(const q of state.players){if(q===p||q.hp<=0)continue;const x=q.x-p.x,z=q.z-p.z,along=x*dx+z*dz,perp=x*x+z*z-along*along;if(along<=0||perp>.45*.45)continue;const entry=Math.max(0,along-Math.sqrt(Math.max(0,.45*.45-perp)));if(entry<distance){distance=entry;target=q;}}
+   const originY=(p.y??1)+(p.crouch?.11:.34),slope=p.bot?0:-Math.tan(i.pitch||0);
+   const verticalInterval=(bottom,top)=>{if(Math.abs(slope)<1e-8)return originY>=bottom&&originY<=top?[0,Infinity]:[Infinity,-Infinity];const a=(bottom-originY)/slope,b=(top-originY)/slope;return [Math.max(0,Math.min(a,b)),Math.max(a,b)];};
+   let distance=w.range*Math.cos(i.pitch||0),target=null;
+   for(const [a,b,h] of boxes){const entry=rayBox(p.x,p.z,dx,dz,a,b,h),[lo,hi]=verticalInterval(0,h===.4?3:2.2);if(!Number.isFinite(entry))continue;const exit=Math.min(Math.abs(dx)>1e-8?((dx>0?a+h:a-h)-p.x)/dx:Infinity,Math.abs(dz)>1e-8?((dz>0?b+h:b-h)-p.z)/dz:Infinity);const hit=Math.max(entry,lo);if(hit<=Math.min(exit,hi))distance=Math.min(distance,hit);}
+   for(const q of state.players){if(q===p||q.hp<=0)continue;const x=q.x-p.x,z=q.z-p.z,along=x*dx+z*dz,perp=x*x+z*z-along*along;if(along<=0||perp>.45*.45)continue;const radius=Math.sqrt(Math.max(0,.45*.45-perp)),[lo,hi]=verticalInterval((q.y??1)-1,(q.y??1)+(q.crouch?.30:.95));const entry=Math.max(0,along-radius,lo);if(entry<=Math.min(along+radius,hi)&&entry<distance){distance=entry;target=q;}}
    if(target&&target.team!==p.team)hits.push([target,p.weapon==="shotgun"?Math.round(w.damage*Math.max(.25,1-distance/w.range*.65)):w.damage]);
   }
   for(const [p,d] of hits)p.hp=Math.max(0,p.hp-d);
@@ -66,7 +75,7 @@ export function advanceCombat(state,now) {
 }
 
 export function combatSnapshot(state) {
- return {time:state.time,winner:state.winner,round:state.round||1,scores:state.scores||{Blue:0,Red:0},roundWinner:state.roundWinner||null,roundEndsAt:state.roundEndsAt||null,nextRoundAt:state.nextRoundAt||null,roundFinishedAt:state.roundFinishedAt||null,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
+ return {time:state.time,winner:state.winner,round:state.round||1,scores:state.scores||{Blue:0,Red:0},roundWinner:state.roundWinner||null,roundEndsAt:state.roundEndsAt||null,nextRoundAt:state.nextRoundAt||null,roundFinishedAt:state.roundFinishedAt||null,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,y:p.y??1,vy:p.vy??0,motion:p.motion||'ground',motionTime:p.motionTime||0,crouch:!!p.crouch,pitch:p.input.pitch||0,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
 }
 
 export const RECONNECT_GRACE_MS=30000;
