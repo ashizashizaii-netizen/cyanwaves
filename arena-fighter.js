@@ -12,8 +12,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  p.parent=parent;p.position.set(x,y,z);p.scaling.set(w,h,d);p.rotation.set(rx,ry,rz);p.material=m;p.isPickable=false;p.checkCollisions=false;return p;
  }
  // Shaped garment geometry: closed, tapered cross-sections rather than disconnected balls.
- function loft(n,parent,x,y,z,rows,m,exponent=.82,segments=16){
-  const positions=[],indices=[],normals=[];
+ function loft(n,parent,x,y,z,rows,m,exponent=.82,segments=16,frontMaterial){
+  const positions=[],indices=[],normals=[],frontIndices=[];
   for(const [h,rx,rz,dz=0] of rows){
    for(let j=0;j<segments;j++){
     const t=j*2*Math.PI/segments,c=Math.cos(t),q=Math.sin(t);
@@ -22,12 +22,16 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   }
   for(let i=0;i<rows.length-1;i++)for(let j=0;j<segments;j++){
    const a=i*segments+j,b=i*segments+(j+1)%segments,c=a+segments,d=b+segments;
-   indices.push(a,c,b,b,c,d);
+   // Paint the shirt panel on the torso surface so the fabrics cannot intersect.
+   const front = frontMaterial && j >= segments / 8 && j < 3 * segments / 8;
+   (front ? frontIndices : indices).push(a,c,b,b,c,d);
   }
   for(let j=1;j<segments-1;j++){
    indices.push(0,j,j+1);
    const k=(rows.length-1)*segments;indices.push(k,k+j+1,k+j);
   }
+  const shellCount=indices.length;
+  indices.push(...frontIndices);
   BABYLON.VertexData.ComputeNormals(positions,indices,normals);
   // Babylon's left-handed normal convention: enforce outward-facing garment surfaces.
   const mid=Math.floor(rows.length/2)*segments;
@@ -37,7 +41,17 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   }
   const data=new BABYLON.VertexData();data.positions=positions;data.indices=indices;data.normals=normals;
   const mesh=new BABYLON.Mesh(prefix+n,scene);data.applyToMesh(mesh);
-  mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;mesh.isPickable=false;mesh.checkCollisions=false;return mesh;
+  mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;mesh.isPickable=false;mesh.checkCollisions=false;
+  if(frontMaterial){
+   const torsoMaterials=new BABYLON.MultiMaterial(prefix+n+'Materials',scene);
+   torsoMaterials.subMaterials=[m,frontMaterial];
+   mesh.material=torsoMaterials;
+   mesh.releaseSubMeshes();
+   const vertexCount=positions.length/3;
+   new BABYLON.SubMesh(0,0,vertexCount,0,shellCount,mesh);
+   new BABYLON.SubMesh(1,0,vertexCount,shellCount,frontIndices.length,mesh);
+  }
+  return mesh;
  }
  const P=palette, S=shape, L=loft, body=pivot('Body',root,0,-.10,0);
  const seam=mat(prefix+'Seam',blue?'#172b58':'#501923'),rubber=mat(prefix+'Rubber','#171a20'),fold=mat(prefix+'Fold','#30343b');
@@ -59,8 +73,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  }
  // Reference-inspired 1.8 m silhouette, local +Z forward.
  L('hips',body,0,0,0,detailed?[[-.132,.139,.101],[-.093,.179,.119],[-.008,.193,.131],[.052,.191,.131],[.09,.174,.122]]:[[-.13,.16,.12],[-.09,.205,.15],[.045,.205,.145],[.09,.18,.13]],P.cloth);
- L('jacket',body,0,0,0,detailed?[[.045,.181,.134],[.070,.197,.147],[.105,.204,.148],[.142,.197,.152],[.196,.203,.153],[.248,.212,.15],[.314,.226,.161],[.378,.242,.169],[.43,.247,.16],[.478,.245,.145],[.515,.219,.134],[.549,.166,.113],[.573,.087,.081]]:[[.045,.205,.145],[.09,.225,.165],[.21,.219,.164],[.38,.255,.174],[.49,.26,.151],[.535,.215,.13],[.57,.10,.09]],P.team);
- L('shirt',body,0,0,detailed?.123:.149,[[.075,.093,.022],[.19,.11,.031],[.39,.12,.041],[.51,.108,.033],[.55,.062,.024]],blue?P.white:P.cloth,.67);
+ L('jacket',body,0,0,0,detailed?[[.045,.181,.134],[.070,.197,.147],[.105,.204,.148],[.142,.197,.152],[.196,.203,.153],[.248,.212,.15],[.314,.226,.161],[.378,.242,.169],[.43,.247,.16],[.478,.245,.145],[.515,.219,.134],[.549,.166,.113],[.573,.087,.081]]:[[.045,.205,.145],[.09,.225,.165],[.21,.219,.164],[.38,.255,.174],[.49,.26,.151],[.535,.215,.13],[.57,.10,.09]],P.team,.82,16,detailed?(blue?P.white:P.cloth):undefined);
+ if(!detailed)L('shirt',body,0,0,.149,[[.075,.093,.022],[.19,.11,.031],[.39,.12,.041],[.51,.108,.033],[.55,.062,.024]],blue?P.white:P.cloth,.67);
  L('hem',body,0,0,0,detailed?[[.025,.181,.131],[.045,.195,.145],[.074,.203,.148],[.097,.199,.144]]:[[.035,.204,.145],[.045,.215,.151],[.095,.223,.166],[.105,.218,.163]],blue?P.white:P.cloth);
  L('hood',body,0,0,-.105,[[.40,.085,.045,-.05],[.44,.16,.085,-.047],[.50,.185,.095,-.026],[.55,.15,.082],[.60,.105,.055]],blue?P.white:P.cloth,.78);
  // Fitted rear chevron, following the jacket surface, not a floating crossed box.
@@ -143,7 +157,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  S('thumbTip'+side,hand,side*.035,.047,.037,.029,.035,.026,P.skin);
  const l=pivot('Hip'+side,body,side*.115,-.055,0);legs.push(l);
  if(detailed){
-  S('sleeveFold'+side,e,0,-.11,.071,.10,.012,.018,blue?P.trim:eyelid,'sphere',0,0,side*.20);
+  if(blue)S('sleeveFold'+side,e,0,-.11,.078,.10,.012,.018,P.trim,'sphere',0,0,side*.20);
   S('thighFold'+side,l,side*.039,-.13,.112,.134,.018,.024,fold,'sphere',0,0,side*.23);
   S('kneeFold'+side,l,0,-.32,.106,.144,.021,.026,fold,'sphere',0,0,-side*.15);
  }
