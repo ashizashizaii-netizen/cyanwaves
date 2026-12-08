@@ -66,7 +66,7 @@ export function advanceCombat(state,now) {
 }
 
 export function combatSnapshot(state) {
- return {time:state.time,winner:state.winner,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
+ return {time:state.time,winner:state.winner,round:state.round||1,scores:state.scores||{Blue:0,Red:0},roundWinner:state.roundWinner||null,roundEndsAt:state.roundEndsAt||null,nextRoundAt:state.nextRoundAt||null,roundFinishedAt:state.roundFinishedAt||null,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
 }
 
 export const RECONNECT_GRACE_MS=30000;
@@ -83,4 +83,57 @@ export function expireDisconnected(state,last,firstReady,now,leavingId=null){
  const blue=state.players.some(p=>p.team==="Blue"&&p.hp>0);
  const red=state.players.some(p=>p.team==="Red"&&p.hp>0);
  if(!blue||!red)state.winner=blue?"Blue":red?"Red":"Draw";
+}
+
+export const ROUND_MS=90000, ROUND_BREAK_MS=5000, WINS_REQUIRED=8;
+// Keep match scores and forfeits across respawns; state.winner means final match winner.
+export function initRounds(state,startAt){
+ state.round=1;state.scores={Blue:0,Red:0};state.roundWinner=null;
+ state.roundEndsAt=startAt+ROUND_MS;state.nextRoundAt=null;state.roundFinishedAt=null;
+ return state;
+}
+export function finishRound(state,winner,now){
+ if(state.roundWinner||state.winner)return;
+ state.roundWinner=winner;state.roundFinishedAt=now;
+ if(winner!=="Draw")state.scores[winner]++;
+ const blue=state.players.some(p=>p.team==="Blue"&&!p.forfeited);
+ const red=state.players.some(p=>p.team==="Red"&&!p.forfeited);
+ if(!blue||!red){state.winner=blue?"Blue":red?"Red":"Draw";return;}
+ if(state.scores.Blue>=WINS_REQUIRED||state.scores.Red>=WINS_REQUIRED){state.winner=winner;return;}
+ state.nextRoundAt=now+ROUND_BREAK_MS;
+}
+export function advanceMatch(state,roster,now){
+ if(!state.round||state.winner)return;
+ if(state.roundWinner){
+  if(now<state.nextRoundAt)return;
+  const previous=state.players, next=createCombat(roster,now);
+  for(const p of next.players){const old=previous.find(q=>q.id===p.id);if(old){p.input.seq=old.input.seq;p.weapon=old.weapon;if(old.forfeited){p.hp=0;p.forfeited=true;}}}
+  state.players=next.players;state.time=now;state.round++;state.roundWinner=null;
+  state.roundFinishedAt=null;state.nextRoundAt=null;state.roundEndsAt=now+ROUND_MS;
+  return;
+ }
+ advanceCombat(state,Math.min(now,state.roundEndsAt));
+ if(state.winner){const w=state.winner;state.winner=null;finishRound(state,w,now);return;}
+ if(now>=state.roundEndsAt){
+  const count=t=>state.players.filter(p=>p.team===t&&p.hp>0).length;
+  const hp=t=>state.players.filter(p=>p.team===t).reduce((a,p)=>a+p.hp,0);
+  const delta=count("Blue")-count("Red")||hp("Blue")-hp("Red");
+  finishRound(state,delta>0?"Blue":delta<0?"Red":"Draw",now);
+ }
+}
+export function expireMatchPlayers(state,last,firstReady,now,leavingId=null){
+ if(state.winner)return;
+ // Dead but disconnected fighters must also forfeit future rounds.
+ for(const p of state.players){
+  if(p.bot||p.forfeited)continue;
+  if(p.id===leavingId||(firstReady!=null&&now-(last[p.id]??firstReady)>=RECONNECT_GRACE_MS)){
+   p.hp=0;p.forfeited=true;p.input={...p.input,x:0,z:0,fire:false,reload:false,sprint:false};
+  }
+ }
+ const eligible=t=>state.players.some(p=>p.team===t&&!p.forfeited);
+ if(!eligible("Blue")||!eligible("Red")){state.winner=eligible("Blue")?"Blue":eligible("Red")?"Red":"Draw";state.roundFinishedAt??=now;return;}
+ if(state.round&&!state.roundWinner){
+  const alive=t=>state.players.some(p=>p.team===t&&p.hp>0);
+  if(!alive("Blue")||!alive("Red"))finishRound(state,alive("Blue")?"Blue":alive("Red")?"Red":"Draw",now);
+ }
 }

@@ -14,7 +14,7 @@ window.ArenaOnline={create(matchId,readInput,onState,onStatus,onExit){
    const me=data.combat.players.find(p=>p.id===data.selfId);
    if(!me)throw Error("Match identity unavailable");
    if(!hasState)readInput(); // discard queued clicks rather than replay on reconnect
-   seq=Math.max(seq,me.seq);hasState=true;ended=!!data.combat.winner||me.hp<=0;failures=0;lastAck=performance.now();grace=data.reconnectGraceMs||30000;stopStatus();onState(data);
+   seq=Math.max(seq,me.seq);hasState=true;ended=!!data.combat.winner||!!data.combat.roundWinner||me.hp<=0||!data.startAt||data.serverTime<data.startAt;failures=0;lastAck=performance.now();grace=data.reconnectGraceMs||30000;stopStatus();onState(data);
    if(data.combat.winner){active=false;return;}
    if(me.forfeited){active=false;onStatus("Reconnect expired · Leave to return");return;}
   }catch(e){if(!active)return;failures++;hasState=false;if([401,403,404,410].includes(e.status)){active=false;stopStatus();onStatus(e.message+" · Leave to return");return;}reconnectStatus();if(!statusTimer)statusTimer=setInterval(reconnectStatus,250);}

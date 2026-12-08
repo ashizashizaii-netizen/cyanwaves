@@ -9,15 +9,15 @@ export function transition(state, actor, input, now, makeCode, makeId) {
  const op=input.op;
  for(const [key,r] of Object.entries(rooms)){
   if(r.phase==="matched"){if(now-r.matchedAt>600000)delete rooms[key];continue;}
-  r.players=r.players.filter(p=>p.bot||now-p.seen<=18000);
+  r.players=r.players.filter(p=>p.bot||p.actor===actor||now-p.seen<=30000);
   const humans=r.players.filter(p=>!p.bot);
   if(!humans.length){delete rooms[key];continue;}
   if(r.kind==="room"&&!humans.some(p=>p.actor===r.host))r.host=humans[0].actor;
   if(r.kind==="random"&&now>=r.deadline){while(r.players.length<r.capacity)addBot(r);start(r);}
  }
- let room=Object.values(rooms).find(r=>r.players.some(p=>p.actor===actor));
+ let room=Object.values(rooms).find(r=>r.players.some(p=>p.actor===actor&&!p.left));
  if(op==="leave"){
-  if(room){room.players=room.players.filter(p=>p.actor!==actor);const humans=room.players.filter(p=>!p.bot);if(!humans.length)delete rooms[room.code];else if(room.host===actor)room.host=humans[0].actor;}
+  if(room){if(room.phase==="matched"){const player=room.players.find(p=>p.actor===actor);player.left=true;}else{room.players=room.players.filter(p=>p.actor!==actor);const humans=room.players.filter(p=>!p.bot);if(!humans.length)delete rooms[room.code];else if(room.host===actor)room.host=humans[0].actor;}}
   return ok(null);
  }
  if(room&&room.phase==="waiting"){const p=room.players.find(p=>p.actor===actor);p.seen=now;}
@@ -37,7 +37,7 @@ export function transition(state, actor, input, now, makeCode, makeId) {
    if(!["1v1","2v2"].includes(input.mode))return err("Invalid match mode.");
    if(op==="random")room=Object.values(rooms).filter(r=>r.kind==="random"&&r.mode===input.mode&&r.phase==="waiting"&&r.deadline>now&&r.players.length<r.capacity).sort((a,b)=>a.deadline-b.deadline)[0];
    if(!room){
-    if(Object.keys(rooms).length>=128)return err("Matchmaking is busy. Try again.",503);
+    if(Object.values(rooms).filter(r=>r.phase==="waiting").length>=128||Object.keys(rooms).length>=1024)return err("Matchmaking is busy. Try again.",503);
     let code;for(let i=0;i<20;i++){const c=makeCode();if(!Object.hasOwn(rooms,c)){code=c;break;}}
     if(!code)return err("Could not create a room. Try again.",503);
     room={code,id:makeId(),kind:op==="random"?"random":"room",mode:input.mode,capacity:input.mode==="1v1"?2:4,host:op==="host"?actor:null,deadline:op==="random"?now+30000:null,phase:"waiting",players:[]};

@@ -815,7 +815,7 @@ if(distance<18&&botCooldown<=0){
 }});
 
 
-let onlineFire=false,onlineReload=false,onlineScore="CONNECTING",online=null,onlineState=null,onlineSelf=null,onlineStarted=false,onlineClock=0,onlineLastReceived=0,onlineFinished=false;
+let onlineFire=false,onlineReload=false,onlineScore="CONNECTING",online=null,onlineState=null,onlineSelf=null,onlineStarted=false,onlineClock=0,onlineLastReceived=0,onlineFinished=false,onlineRound=0,onlineRoundNotice=0;
 const onlineRigs=new Map();
 function initOnline(){
  document.getElementById('jump').style.display='none';document.getElementById('crouch').style.display='none';
@@ -831,6 +831,7 @@ function initOnline(){
 function acceptOnline(data){
  const state=data.combat,me=state.players.find(p=>p.id===data.selfId);if(!me)return;
  onlineLastReceived=performance.now();onlineState=state;
+ const newRound=onlineRound!==state.round;onlineRound=state.round;
  if(!onlineSelf&&me.weapon!==selectedWeapon)selectWeapon(me.weapon);
  if(!onlineSelf){onlineSelf=me.id;yaw=me.yaw;pitch=0;player.position.set(me.x,1,me.z);player.rotation.y=yaw;onlineRigs.set(me.id,{root:player,rig:playerRig,target:me,shots:me.shots});if(me.team==='Red'){const meshes=player.getChildMeshes();for(const m of meshes){if(m.material?.name==='playerTeam')m.material.diffuseColor=BABYLON.Color3.FromHexString('#D6001C');if(m.material?.name==='playerTrim')m.material.diffuseColor=BABYLON.Color3.FromHexString('#8B000E');}}}
  onlineStarted=!!data.startAt&&data.serverTime>=data.startAt;
@@ -838,17 +839,26 @@ function acceptOnline(data){
  for(const p of state.players){
   let entry=onlineRigs.get(p.id);
   if(!entry){const root=BABYLON.MeshBuilder.CreateCapsule('net-'+p.id,{height:2,radius:.45},scene);root.position.set(p.x,1,p.z);root.rotation.y=p.yaw;root.checkCollisions=false;const rig=buildFighter(root,p.team==='Blue'?'#2563EB':'#D6001C',p.team==='Blue'?'#1E40AF':'#8B000E');const flash=BABYLON.MeshBuilder.CreateSphere(root.name+'Flash',{diameter:.10,segments:5},scene);flash.parent=rig.weapon;flash.material=muzzleFlashMat;flash.isPickable=false;flash.setEnabled(false);rig.flash=flash;rig.flashTime=0;entry={root,rig,target:p,shots:p.shots};onlineRigs.set(p.id,entry);for(const id of Object.keys(WEAPONS))loadWeaponModel(rig,id);}
+  if(newRound){resetDeath(entry.rig);entry.rig.body.position.set(0,-.164,0);entry.rig.phase=entry.rig.moveBlend=entry.rig.runBlend=entry.rig.lean=entry.rig.recoil=0;entry.root.position.set(p.x,1,p.z);entry.root.rotation.y=p.yaw;entry.shots=p.shots;entry.target=p;if(p.id===onlineSelf){yaw=p.yaw;pitch=0;cameraSafe=0;onlineFire=onlineReload=false;firingPointer=null;setADS(false);}}
   if(p.reloadUntil>state.time&&p.reloadUntil>(entry.target.reloadUntil||0))SFX.play(({rifle:'reloadRifle',sniper:'reloadSniper',shotgun:'reloadShotgun'})[p.weapon]||'reload',p.id===onlineSelf?null:p);
   entry.target=p;
   if(p.shots>entry.shots){entry.rig.recoil=1;flashShot(entry.rig);SFX.play(WEAPONS[p.weapon].sound,p.id===onlineSelf?null:p);}
   entry.shots=p.shots;entry.root.setEnabled(true);if(p.hp<=0){beginDeath(entry.rig);if(p.id===onlineSelf){setADS(false);firingPointer=null;}}
  }
  if(me.hp<hp)SFX.play('damage');hp=me.hp;ammo=me.ammo;reloadTimer=Math.max(0,(me.reloadUntil-state.time)/1000);
- onlineScore='BLUE '+state.players.filter(p=>p.team==='Blue'&&p.hp>0).length+' : '+state.players.filter(p=>p.team==='Red'&&p.hp>0).length+' RED';update();
+ onlineScore='BLUE '+state.scores.Blue+' : '+state.scores.Red+' RED';ended=!!state.winner||!!state.roundWinner||!onlineStarted||hp<=0;update();
+ const roundCard=document.getElementById('roundCard');
+ if(state.roundWinner&&!state.winner){
+  if(onlineRoundNotice!==state.round){onlineRoundNotice=state.round;SFX.play(state.roundWinner==='Draw'?'round':state.roundWinner===me.team?'win':'lose');}
+  document.getElementById('roundCaption').textContent='ROUND '+state.round+' · '+(state.roundWinner==='Draw'?'DRAW':state.roundWinner.toUpperCase()+' WINS')+' · NEXT IN '+Math.max(0,Math.ceil((state.nextRoundAt-data.serverTime)/1000))+'s';
+  document.getElementById('blueRoundScore').textContent=state.scores.Blue;document.getElementById('redRoundScore').textContent=state.scores.Red;document.getElementById('roundFinal').textContent='';
+  roundCard.classList.toggle('show',data.serverTime-state.roundFinishedAt>=1500);
+ }else{roundCard.classList.remove('show');if(newRound&&state.round>1)SFX.play('round');}
  const status=document.getElementById('online-status');
  if(state.winner){ended=true;status.textContent='Match complete';if(!onlineFinished){onlineFinished=true;document.getElementById('resultText').textContent=state.winner==='Draw'?'Draw':state.winner===me.team?'കുഴിമന്തി':'Thaayir';document.getElementById('again').textContent='Back to Lobby';setTimeout(()=>{document.getElementById('result').style.display='grid';},1550);SFX.play(state.winner===me.team?'win':'lose');}}
  else if(!onlineStarted){status.textContent=onlineClock===null?'Waiting for players '+data.readyCount+'/'+state.players.length:'Starting in '+Math.ceil(onlineClock/1000)+'s';}
- else{status.textContent=hp<=0?'Eliminated · Waiting for team':me.team+' Team · Online preview';}
+ else if(state.roundWinner){status.textContent='Round complete · First to 8';}
+ else{const left=Math.max(0,Math.ceil((state.roundEndsAt-data.serverTime)/1000));status.textContent='Round '+state.round+' · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' · '+(hp<=0?'Eliminated':me.team+' Team');}
 }
 function onlineFrame(dt){
  tickImpacts(dt);pitch=0;

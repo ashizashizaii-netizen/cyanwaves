@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { createCombat, combatInput, advanceCombat, combatSnapshot, expireDisconnected, RECONNECT_GRACE_MS } from "./arena-combat-state.js";
+import { createCombat, combatInput, combatSnapshot, initRounds, advanceMatch, expireMatchPlayers, RECONNECT_GRACE_MS } from "./arena-combat-state.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const token=/^[a-f0-9]{64}$/;
@@ -36,23 +36,24 @@ export class ArenaCombat extends DurableObject{
    if(!record)return json({error:"Match not initialized"},404);
    const player=record.roster.find(p=>!p.bot&&p.actor===actor);
    if(!player)return json({error:"Not a match member"},403);
-   if(now-record.created>600000)return json({error:"Match expired"},410);
+   if(now-Math.max(record.created,...Object.values(record.last||{}))>600000)return json({error:"Match expired"},410);
    if(op!=="/state"&&op!=="/input"&&op!=="/leave")return json({error:"Unknown operation"},404);
    if(op!=="/leave"&&now-(record.last[player.id]||0)<35)return json({error:"Too many requests"},429);
    record.ready ||= {};
    record.firstReady ??= Object.values(record.last).length?Math.min(...Object.values(record.last)):now;
-   if(record.startAt&&now>=record.startAt)advanceCombat(record.state,now);
-   expireDisconnected(record.state,record.last,record.firstReady,now,op==="/leave"?player.id:null);
+   if(record.startAt&&!record.state.round&&!record.state.winner)initRounds(record.state,Math.max(record.startAt,now));
+   if(record.startAt&&now>=record.startAt)advanceMatch(record.state,record.roster,now);
+   expireMatchPlayers(record.state,record.last,record.firstReady,now,op==="/leave"?player.id:null);
    record.last[player.id]=now;
    if(op!=="/leave")record.ready[player.id]=true;
    if(!record.startAt&&!record.state.winner&&record.roster.every(p=>p.bot||record.ready[p.id]||record.state.players.find(q=>q.id===p.id).forfeited)){
     record.startAt=now+2000;
     const forfeited=record.state.players.filter(p=>p.forfeited).map(p=>p.id);
-    record.state=createCombat(record.roster,record.startAt);
+    record.state=initRounds(createCombat(record.roster,record.startAt),record.startAt);
     for(const p of record.state.players)if(forfeited.includes(p.id)){p.hp=0;p.forfeited=true;}
    }
    const own=record.state.players.find(p=>p.id===player.id);
-   if(record.startAt&&now>=record.startAt&&op==="/input"&&own.hp>0&&!record.state.winner&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
+   if(record.startAt&&now>=record.startAt&&op==="/input"&&own.hp>0&&!record.state.winner&&!record.state.roundWinner&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
    save();return json({selfId:player.id,serverTime:now,startAt:record.startAt,readyCount:record.roster.filter(p=>p.bot||record.ready[p.id]).length,reconnectGraceMs:RECONNECT_GRACE_MS,combat:combatSnapshot(record.state)});
   });}catch(e){console.error("Arena combat:",e?.message);return json({error:"Combat unavailable"},503);}
  }
