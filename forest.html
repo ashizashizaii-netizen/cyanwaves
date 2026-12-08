@@ -477,19 +477,39 @@ function playBlueClip(now,mode,phase){
   if(mode!==state.mode){
     joints.forEach((joint,i)=>state.from[i].copyFrom(joint.rotationQuaternion));
     state.bodyY=blueExplorerRig.body.position.y;
+    const wasMoving=['walk','jog','run'].includes(state.mode);
+    const startsMoving=['walk','jog','run'].includes(mode);
+    const blendsWithIdle=(mode==='idle'&&wasMoving)||(state.mode==='idle'&&startsMoving);
+    state.fade=mode==='attack'?100:blendsWithIdle?240:140;
     state.switchedAt=now;
     state.mode=mode;
   }
+  if(mode==='idle')phase=((now-state.switchedAt)/(clips.idle.duration*1000))%1;
   const frame=BABYLON.Scalar.Clamp(phase)*(count-1);
   const index=Math.min(count-2,Math.floor(frame));
   const first=index*width,second=first+width,t=frame-index;
-  const fade=mode==='attack'?100:140;
-  const mix=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((now-state.switchedAt)/fade));
+  const mix=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((now-state.switchedAt)/state.fade));
+  const idleCycle=phase*2*Math.PI;
   joints.forEach((joint,i)=>{
     const p=first+1+4*i,q=second+1+4*i;
     a.set(values[p],values[p+1],values[p+2],values[p+3]);
     b.set(values[q],values[q+1],values[q+2],values[q+3]);
     BABYLON.Quaternion.SlerpToRef(a,b,t,target);
+    if(mode==='idle'){
+      const {head,arms}=blueExplorerRig;
+      if(joint===head){
+        const look=Math.sin(idleCycle)*.18+Math.sin(idleCycle*2)*.045;
+        BABYLON.Quaternion.RotationYawPitchRollToRef(look,.03*Math.sin(idleCycle-.65),-.025*Math.sin(idleCycle),a);
+        target.multiplyToRef(a,b);
+        target.copyFrom(b).normalize();
+      }else if(joint===arms[0]||joint===arms[1]){
+        const swordArm=joint===arms[1];
+        const swing=Math.sin(idleCycle-.8)*(swordArm?-.027:.055);
+        BABYLON.Quaternion.RotationYawPitchRollToRef(0,swing,0,a);
+        target.multiplyToRef(a,b);
+        target.copyFrom(b).normalize();
+      }
+    }
     BABYLON.Quaternion.SlerpToRef(state.from[i],target,mix,joint.rotationQuaternion);
   });
   const dip=BABYLON.Scalar.Lerp(values[first],values[second],t);
@@ -517,7 +537,7 @@ function updateBlueClip(now){
     const mode=blueTravelSpeed>PLAYER_GAIT.walk.speed*1.1?'run':blueTravelSpeed>PLAYER_GAIT.walk.speed*.9?'jog':'walk';
     playBlueClip(now,mode,stride);
   }else{
-    playBlueClip(now,'idle',(now/(clips.idle.duration*1000))%1);
+    playBlueClip(now,'idle',0);
   }
 }
 async function prepareExplorer(){
