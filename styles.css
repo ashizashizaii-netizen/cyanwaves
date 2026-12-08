@@ -35,3 +35,6 @@
 
 .game-art.duelvora-art{height:auto;background:#151624}
 .duelvora-art img{display:block;width:100%;height:auto}
+
+.brand-mascot{display:block;width:48px;height:48px;object-fit:contain;flex:none}
+@media(max-width:600px){.brand-mascot{width:42px;height:42px}}
