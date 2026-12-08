@@ -121,10 +121,16 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
    S('ear'+side,head,side*.118,-.023,-.006,.039,.071,.047,P.skin,'sphere',0,0,-side*.11);
    S('earBowl'+side,head,side*.131,-.025,.012,.012,.029,.009,eyelid);
    S('noseWing'+side,head,side*.014,-.046,.124,.017,.018,.022,P.skin);
-   S('eyeLid'+side,head,x,.018,.103,.046,.023,.019,eyelid,'sphere',0,angle,side*.06);
-   S('eyeWhite'+side,head,x,.017,.111,.038,.013,.017,P.white,'sphere',0,angle,side*.06);
-   S('iris'+side,head,x,.017,.120,.013,.013,.007,P.eye,'sphere',0,angle);
-   S('pupil'+side,head,x,.017,.123,.006,.008,.003,P.hair);
+   // Follow the cheek curvature so the eyelids and iris sit outside the face.
+   const eye = pivot('Eye'+side,head,x,.019,.111);
+   eye.rotation.y=angle;
+   S('eyeSocket',eye,0,0,0,.051,.024,.016,eyelid);
+   S('eyeWhite',eye,0,0,.007,.044,.017,.011,P.white);
+   S('iris',eye,-side*.002,0,.012,.015,.015,.006,P.eye);
+   S('pupil',eye,-side*.002,0,.015,.007,.009,.003,P.hair);
+   S('eyeCatchlight',eye,-side*.002-.003,.003,.017,.003,.003,.002,P.white);
+   S('upperLid',eye,0,.009,.007,.046,.006,.009,P.skin,'sphere',0,0,side*.09);
+   S('lowerLid',eye,0,-.009,.006,.046,.005,.008,P.skin,'sphere',0,0,-side*.06);
    S('brow'+side,head,x,.044,.106,.043,.009,.012,P.hair,'sphere',0,angle,side*.13);
    S('browTail'+side,head,side*.075,.041,.097,.019,.005,.009,P.hair,'sphere',0,angle*2,-side*.25);
   }
@@ -139,9 +145,53 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  S('brow'+side,head,side*.057,.052,.117,.079,.018,.018,P.hair,'sphere',0,0,side*.12);
  }
  }
- L('hairCap',head,0,0,-.014,detailed?[[.04,.120,.105,-.018],[.078,.128,.119,-.009],[.125,.127,.118],[.155,.114,.109],[.174,.085,.085],[.182,.043,.055]]:[[.025,.132,.113,-.027],[.079,.15,.125],[.145,.14,.122],[.184,.105,.094],[.205,.035,.04]],P.hair,.98,20);
+ if(detailed){
+  // A continuous scalp surface drops behind the ears and rises at the forehead.
+  const positions=[],indices=[],normals=[];
+  const segments=40, rows=9;
+  for(let row=0;row<=rows;row++){
+   const progress=row/rows;
+   for(let index=0;index<segments;index++){
+    const azimuth=index*Math.PI*2/segments;
+    const front=Math.max(0,Math.sin(azimuth));
+    const back=Math.max(0,-Math.sin(azimuth));
+    const hairline=.062+.027*front-.086*back;
+    const width=Math.cos(progress*1.546);
+    const lift=Math.sin(progress*Math.PI/2);
+    positions.push(.128*width*Math.cos(azimuth),hairline+(.183-hairline)*lift,-.013+.121*width*Math.sin(azimuth));
+   }
+  }
+  for(let row=0;row<rows;row++){
+   for(let index=0;index<segments;index++){
+    const lower=row*segments+index,next=row*segments+(index+1)%segments;
+    indices.push(lower,lower+segments,next,next,lower+segments,next+segments);
+   }
+  }
+  const crown=positions.length/3;
+  positions.push(0,.184,-.013);
+  for(let index=0;index<segments;index++){
+   indices.push(rows*segments+index,crown,rows*segments+(index+1)%segments);
+  }
+  BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+  if(normals[0]<0){
+   for(let i=0;i<indices.length;i+=3)[indices[i+1],indices[i+2]]=[indices[i+2],indices[i+1]];
+   BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+  }
+  const scalp=new BABYLON.Mesh(prefix+'Scalp',scene);
+  const data=new BABYLON.VertexData();
+  data.positions=positions;data.indices=indices;data.normals=normals;
+  data.applyToMesh(scalp);
+  scalp.parent=head;scalp.material=P.hair;
+  for(let index=0;index<7;index++){
+   const x=(index-3)*.024;
+   S('crownSweep'+index,head,x,.148+(.014*(1-Math.abs(index-3)/3)),.004,.034,.062,.151,blue&&index===2?P.trim:P.hair,'sphere',.14,.22,-.22);
+  }
+  if(!blue)L('headband',head,0,0,-.012,[[.076,.123,.111],[.080,.129,.118],[.094,.128,.118],[.099,.123,.112]],P.team,1,32);
+ }else{
+ L('hairCap',head,0,0,-.014,[[.025,.132,.113,-.027],[.079,.15,.125],[.145,.14,.122],[.184,.105,.094],[.205,.035,.04]],P.hair,.98,20);
  if(!blue)S('headband',head,0,.079,.075,.265,.058,.125,P.team);
- for(let i=0;i<(detailed?21:15);i++){const a=i*Math.PI*2/(detailed?21:15);const lock=L('hairLock'+i,head,Math.sin(a)*.105,.125+Math.sin(i*3)*.017,Math.cos(a)*.103,[[-.074,.005,.009,.015],[-.034,.026,.025,.009],[.019,.043,.034],[.055,.026,.022,-.009],[.078,.006,.008,-.015]],blue&&(i===0||i===2)?P.team:P.hair,1,10);lock.rotation.set(.55*Math.cos(a),a,.55*Math.sin(a));if(detailed)lock.scaling.set(.76,.69,.78);}
+ for(let i=0;i<15;i++){const a=i*Math.PI*2/15;const lock=L('hairLock'+i,head,Math.sin(a)*.105,.125+Math.sin(i*3)*.017,Math.cos(a)*.103,[[-.074,.005,.009,.015],[-.034,.026,.025,.009],[.019,.043,.034],[.055,.026,.022,-.009],[.078,.006,.008,-.015]],blue&&(i===0||i===2)?P.team:P.hair,1,10);lock.rotation.set(.55*Math.cos(a),a,.55*Math.sin(a));}
+ }
  if(blue){for(const side of [-1,1]){S('headphone'+side,body,side*.105,.59,.10,.092,.105,.063,P.hair);S('headphoneAccent'+side,body,side*.105,.59,.135,.063,.075,.018,P.team)}}
  else S('pendant',body,0,.43,.185,.045,.07,.018,P.sole,'box');
  const arms=[],legs=[],knees=[],elbows=[],hands=[],feet=[];
