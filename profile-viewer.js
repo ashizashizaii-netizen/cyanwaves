@@ -80,7 +80,7 @@
     ]);
     const B = window.BABYLON;
     const engine = new B.Engine(canvas, true);
-    engine.setHardwareScalingLevel(Math.max(1, window.devicePixelRatio / 1.5));
+    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 0);
     const camera = new B.FreeCamera('previewCamera', new B.Vector3(0, 1.22, 4.6), scene);
@@ -91,7 +91,7 @@
     const key = new B.DirectionalLight('key', new B.Vector3(0.6, -1, -1), scene);
     key.intensity = 1.25;
 
-    const stage = B.MeshBuilder.CreateCylinder('stage', { height: 0.07, diameter: 1.85, tessellation: 48 }, scene);
+    const stage = B.MeshBuilder.CreateCylinder('stage', { height: 0.07, diameter: 1.7, tessellation: 48 }, scene);
     stage.position.y = -0.035;
     const stageMaterial = new B.StandardMaterial('stageMaterial', scene);
     stageMaterial.diffuseColor = B.Color3.FromHexString('#553473');
