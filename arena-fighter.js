@@ -103,23 +103,30 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  const tex=new BABYLON.DynamicTexture(prefix+'Letter',{width:128,height:128},scene,false);
  const ctx=tex.getContext();ctx.clearRect(0,0,128,128);ctx.fillStyle='#ffffff';ctx.font='bold 100px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(blue?'A':'B',64,66);tex.update();tex.hasAlpha=true;logoMat.diffuseTexture=tex;logoMat.useAlphaFromDiffuseTexture=true;logoMat.backFaceCulling=false;
  const logo=BABYLON.MeshBuilder.CreatePlane(prefix+'ChestLogo',{size:.10},scene);logo.parent=body;logo.position.set(.15,.40,.185);logo.rotation.y=Math.PI;logo.material=logoMat;logo.isPickable=false;
- S('neck',body,0,.61,0,.125,.15,.13,P.skin,'cylinder');
+ if(detailed)L('neck',body,0,0,0,[[.535,.083,.069,-.004],[.562,.069,.062,-.004],[.61,.055,.052],[.65,.055,.052,.003],[.693,.062,.058,.007]],P.skin,1,24);
+ else S('neck',body,0,.61,0,.125,.15,.13,P.skin,'cylinder');
  const head=pivot('Head',body,0,.76,0);
  if(detailed){
-  head.scaling.set(.83,.86,.88);
-  L('face',head,0,0,0,[[-.151,.035,.042,.032],[-.140,.056,.069,.025],[-.115,.079,.087,.016],[-.083,.097,.100,.010],[-.047,.112,.109,.007],[-.014,.12,.114,.004],[.018,.118,.108,.004],[.048,.12,.109],[.079,.119,.104,-.004],[.108,.106,.095,-.012],[.137,.084,.083,-.015],[.154,.047,.052,-.015]],P.skin,1,32);
-  S('noseBridge',head,0,-.002,.115,.025,.079,.037,P.skin,'sphere',-.27);
-  S('noseTip',head,0,-.039,.136,.033,.025,.026,P.skin);
-  S('lowerLip',head,0,-.085,.105,.056,.012,.018,lip);
-  S('mouthLine',head,0,-.079,.113,.058,.004,.007,eyelid);
+  head.scaling.set(blue?.85:.88,.86,.90);
+  const jaw=blue?.079:.088;
+  L('face',head,0,0,0,[[-.151,.028,.037,.037],[-.140,.048,.062,.029],[-.115,jaw,.084,.019],[-.083,jaw+.017,.099,.009],[-.051,.109,.106,.006],[-.025,.117,.112,.004],[.004,.119,.111],[.024,.116,.106,.001],[.050,.120,.105],[.079,.119,.104,-.004],[.108,.106,.095,-.012],[.137,.084,.083,-.015],[.154,.047,.052,-.015]],P.skin,1,36);
+  S('noseBridge',head,0,-.008,.116,.025,.080,.033,P.skin,'sphere',-.26);
+  S('noseTip',head,0,-.040,.136,blue?.029:.036,.024,.028,P.skin);
+  S('lowerLip',head,0,-.084,.106,.051,.009,.018,lip);
+  S('upperLip',head,0,-.076,.107,.052,.007,.016,lip);
+  S('mouthLine',head,0,-.079,.117,.049,.0026,.005,eyelid);
   for(const side of [-1,1]){
+   const x=side*.050;
+   const angle=side*.27;
    S('ear'+side,head,side*.118,-.023,-.006,.039,.071,.047,P.skin,'sphere',0,0,-side*.11);
-   S('earBowl'+side,head,side*.132,-.025,.011,.012,.033,.01,eyelid);
-   S('nostril'+side,head,side*.013,-.048,.123,.012,.012,.018,P.skin);
-   S('eyeSocket'+side,head,side*.05,.015,.105,.05,.024,.019,eyelid,'sphere',0,side*.20);
-   S('eyeWhite'+side,head,side*.05,.015,.111,.042,.014,.014,P.white,'sphere',0,side*.20);
-   S('iris'+side,head,side*.05,.015,.118,.014,.014,.008,P.eye);
-   S('brow'+side,head,side*.051,.043,.109,.052,.008,.012,P.hair,'sphere',0,side*.22,side*.08);
+   S('earBowl'+side,head,side*.131,-.025,.012,.012,.029,.009,eyelid);
+   S('noseWing'+side,head,side*.014,-.046,.124,.017,.018,.022,P.skin);
+   S('eyeLid'+side,head,x,.018,.103,.046,.023,.019,eyelid,'sphere',0,angle,side*.06);
+   S('eyeWhite'+side,head,x,.017,.111,.038,.013,.017,P.white,'sphere',0,angle,side*.06);
+   S('iris'+side,head,x,.017,.120,.013,.013,.007,P.eye,'sphere',0,angle);
+   S('pupil'+side,head,x,.017,.123,.006,.008,.003,P.hair);
+   S('brow'+side,head,x,.044,.106,.043,.009,.012,P.hair,'sphere',0,angle,side*.13);
+   S('browTail'+side,head,side*.075,.041,.097,.019,.005,.009,P.hair,'sphere',0,angle*2,-side*.25);
   }
  }else{
  L('face',head,0,0,0,[[-.155,.052,.065,.02],[-.124,.083,.092,.012],[-.075,.112,.112,.005],[.004,.126,.123],[.065,.128,.116,-.004],[.115,.111,.102,-.012],[.15,.065,.065,-.014]],P.skin,.94,24);
@@ -140,7 +147,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  const arms=[],legs=[],knees=[],elbows=[],hands=[],feet=[];
  for(const side of [-1,1]){
  const a=pivot('Shoulder'+side,body,side*(detailed?.234:.265),.49,0);arms.push(a);
- L('upperSleeve'+side,a,0,0,0,[[-.298,.081,.087],[-.252,.088,.095],[-.16,.101,.104],[-.065,.106,.105],[.012,.102,.098],[.055,.078,.077]],P.team,detailed?1:.72);
+ L('upperSleeve'+side,a,0,0,0,detailed?[[-.286,.072,.076],[-.253,.077,.084],[-.204,.083,.088],[-.151,.089,.094],[-.087,.094,.100],[-.034,.093,.099],[.017,.082,.092],[.052,.056,.061]]:[[-.298,.081,.087],[-.252,.088,.095],[-.16,.101,.104],[-.065,.106,.105],[.012,.102,.098],[.055,.078,.077]],P.team,detailed?1:.72);
  S('sleeveStripe'+side,a,side*.099,-.13,0,.018,detailed?.13:.21,detailed?.045:.105,P.white,detailed?'sphere':'box');
  const e=pivot('Elbow'+side,a,0,-.26,0);elbows.push(e);
  L('forearm'+side,e,0,0,0,detailed?[[-.247,.050,.055],[-.207,.054,.060],[-.16,.061,.067],[-.106,.071,.074],[-.047,.078,.079],[.012,.082,.081],[.061,.080,.077]]:[[-.245,.051,.057],[-.21,.063,.065],[-.12,.077,.081],[-.035,.087,.09],[.05,.082,.086]],detailed&&blue?P.team:blue?P.white:P.skin,detailed?.96:.8);
@@ -158,17 +165,17 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  const l=pivot('Hip'+side,body,side*.115,-.055,0);legs.push(l);
  if(detailed){
   if(blue)S('sleeveFold'+side,e,0,-.11,.078,.10,.012,.018,P.trim,'sphere',0,0,side*.20);
-  S('thighFold'+side,l,side*.039,-.13,.112,.134,.018,.024,fold,'sphere',0,0,side*.23);
-  S('kneeFold'+side,l,0,-.32,.106,.144,.021,.026,fold,'sphere',0,0,-side*.15);
+  S('thighFold'+side,l,side*.032,-.13,.122,.107,.015,.021,fold,'sphere',0,0,side*.23);
+  S('kneeFold'+side,l,0,-.32,.102,.120,.016,.022,fold,'sphere',0,0,-side*.15);
  }
- L('thigh'+side,l,0,0,0,[[-.415,.104,.112],[-.36,.116,.122],[-.30,.112,.127],[-.23,.118,.123],[-.14,.125,.137],[-.04,.131,.136],[.055,.108,.119]],P.cloth);
+ L('thigh'+side,l,0,0,0,detailed?[[-.393,.082,.095],[-.348,.089,.105],[-.296,.091,.112],[-.244,.100,.118],[-.177,.110,.127],[-.101,.119,.132],[-.051,.121,.126],[.031,.099,.108]]:[[-.415,.104,.112],[-.36,.116,.122],[-.30,.112,.127],[-.23,.118,.123],[-.14,.125,.137],[-.04,.131,.136],[.055,.108,.119]],P.cloth);
  L('cargo'+side,l,side*.106,0,0,[[-.28,.043,.09],[-.25,.05,.098],[-.12,.05,.098],[-.10,.039,.085]],P.pocket,.54);S('pocketFlap'+side,l,side*.145,-.13,0,.025,.045,.17,fold,'box');
  S('strap'+side,l,side*.145,-.17,.005,.02,.15,.07,P.team,'box');
  const k=pivot('Knee'+side,l,0,-.36,0);knees.push(k);
- L('shin'+side,k,0,0,0,[[-.36,.083,.090],[-.325,.102,.110],[-.285,.108,.116],[-.24,.103,.114],[-.19,.114,.125],[-.125,.108,.120],[-.065,.112,.119],[-.02,.111,.116],[.07,.106,.112]],P.cloth);
+ L('shin'+side,k,0,0,0,detailed?[[-.358,.068,.081],[-.325,.076,.087],[-.282,.076,.096],[-.232,.083,.106],[-.176,.090,.110],[-.119,.093,.107],[-.061,.092,.100],[.006,.083,.093],[.051,.079,.088]]:[[-.36,.083,.090],[-.325,.102,.110],[-.285,.108,.116],[-.24,.103,.114],[-.19,.114,.125],[-.125,.108,.120],[-.065,.112,.119],[-.02,.111,.116],[.07,.106,.112]],P.cloth);
  const foot=pivot('Ankle'+side,k,0,-.34,0);feet.push(foot);
  if(detailed){
-  S('shinFold'+side,k,0,-.233,.105,.142,.025,.022,fold,'sphere',0,0,side*.20);
+  S('shinFold'+side,k,0,-.233,.103,.115,.018,.017,fold,'sphere',0,0,side*.20);
   S('bootTongue'+side,foot,0,-.013,.105,.083,.099,.026,P.trim,'sphere',-.48);
  }
  L('shoe'+side,foot,0,.34,.052,[[-.416,.105,.151],[-.389,.103,.15],[-.35,.10,.133],[-.31,.082,.094,-.025],[-.28,.073,.081,-.035]],P.team,.64);L('sole'+side,foot,0,.34,.052,[[-.447,.099,.148],[-.438,.112,.159],[-.409,.109,.156]],P.sole,.6);S('toe'+side,foot,0,-.033,.158,.179,.061,.095,detailed?P.trim:P.white);S('outsole'+side,foot,0,-.106,.052,.20,.014,.30,rubber,'box');
