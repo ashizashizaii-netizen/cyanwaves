@@ -13,7 +13,7 @@
 .hero h1{text-shadow:0 3px 18px #03020bbf;font-size:clamp(42px,6.7vw,76px)}
 .hero .eyebrow{color:#ddd2f6;text-shadow:0 2px 12px #000}
 .hero .hero-subtitle{color:#eeebf4;text-shadow:0 2px 9px #000}
-.hero .primary-button{box-shadow:0 10px 28px #220b41b8,0 0 20px #9d29f44d}
+.hero .primary-button{gap:14px;box-shadow:0 10px 28px #220b41b8,0 0 20px #9d29f44d}
 @media(max-width:600px){
  .hero{height:690px;min-height:620px;background:#08090d}
  .hero-visual{inset:0 0 auto;height:64%}
