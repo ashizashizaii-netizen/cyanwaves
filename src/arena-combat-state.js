@@ -50,5 +50,21 @@ export function advanceCombat(state,now) {
 }
 
 export function combatSnapshot(state) {
- return {time:state.time,winner:state.winner,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq}))};
+ return {time:state.time,winner:state.winner,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
+}
+
+export const RECONNECT_GRACE_MS=30000;
+// Heartbeats are server timestamps; a reconnect never resets HP, ammo or position.
+export function expireDisconnected(state,last,firstReady,now,leavingId=null){
+ if(state.winner||(!firstReady&&!leavingId))return;
+ for(const p of state.players){
+  if(p.bot||p.hp<=0)continue;
+  if(p.id===leavingId||now-(last[p.id]??firstReady??now)>=RECONNECT_GRACE_MS){
+   p.hp=0;p.forfeited=true;
+   p.input={...p.input,x:0,z:0,fire:false,reload:false,sprint:false};
+  }
+ }
+ const blue=state.players.some(p=>p.team==="Blue"&&p.hp>0);
+ const red=state.players.some(p=>p.team==="Red"&&p.hp>0);
+ if(!blue||!red)state.winner=blue?"Blue":red?"Red":"Draw";
 }

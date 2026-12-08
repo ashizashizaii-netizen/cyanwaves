@@ -755,6 +755,7 @@ function initOnline(){
 function acceptOnline(data){
  const state=data.combat,me=state.players.find(p=>p.id===data.selfId);if(!me)return;
  onlineLastReceived=performance.now();onlineState=state;
+ if(!onlineSelf&&me.weapon!==selectedWeapon)selectWeapon(me.weapon);
  if(!onlineSelf){onlineSelf=me.id;yaw=me.yaw;pitch=0;player.position.set(me.x,1,me.z);player.rotation.y=yaw;onlineRigs.set(me.id,{root:player,rig:playerRig,target:me,shots:me.shots});if(me.team==='Red'){const meshes=player.getChildMeshes();for(const m of meshes){if(m.material?.name==='playerTeam')m.material.diffuseColor=BABYLON.Color3.FromHexString('#D6001C');if(m.material?.name==='playerTrim')m.material.diffuseColor=BABYLON.Color3.FromHexString('#8B000E');}}}
  onlineStarted=!!data.startAt&&data.serverTime>=data.startAt;
  onlineClock=data.startAt?Math.max(0,data.startAt-data.serverTime):null;

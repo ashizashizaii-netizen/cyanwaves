@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { createCombat, combatInput, advanceCombat, combatSnapshot } from "./arena-combat-state.js";
+import { createCombat, combatInput, advanceCombat, combatSnapshot, expireDisconnected, RECONNECT_GRACE_MS } from "./arena-combat-state.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const token=/^[a-f0-9]{64}$/;
@@ -11,7 +11,7 @@ export async function arenaCombat(request,env){
  if(!(request.headers.get("Content-Type")||"").includes("application/json"))return json({error:"JSON required"},415);
  const raw=await request.text();if(raw.length>1024)return json({error:"Request too large"},413);
  let body;try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
- if(!body||!uuid.test(body.matchId||"")||!["state","input"].includes(body.op))return json({error:"Invalid combat request"},400);
+ if(!body||!uuid.test(body.matchId||"")||!["state","input","leave"].includes(body.op))return json({error:"Invalid combat request"},400);
  if(!env.ARENA_COMBAT)return json({error:"Combat unavailable"},503);
  return env.ARENA_COMBAT.get(env.ARENA_COMBAT.idFromName(body.matchId)).fetch("https://internal/"+body.op,{method:"POST",headers:{"Authorization":auth,"Content-Type":"application/json"},body:JSON.stringify({input:body.input})});
 }
@@ -37,20 +37,23 @@ export class ArenaCombat extends DurableObject{
    const player=record.roster.find(p=>p.actor===actor);
    if(!player)return json({error:"Not a match member"},403);
    if(now-record.created>600000)return json({error:"Match expired"},410);
-   if(op!=="/state"&&op!=="/input")return json({error:"Unknown operation"},404);
-   if(now-(record.last[player.id]||0)<35)return json({error:"Too many requests"},429);
-   record.last[player.id]=now;
+   if(op!=="/state"&&op!=="/input"&&op!=="/leave")return json({error:"Unknown operation"},404);
+   if(op!=="/leave"&&now-(record.last[player.id]||0)<35)return json({error:"Too many requests"},429);
    record.ready ||= {};
-   record.ready[player.id]=true;
-   if(!record.startAt&&record.roster.every(p=>record.ready[p.id])){
-    record.startAt=now+2000;record.state=createCombat(record.roster,record.startAt);
+   record.firstReady ??= Object.values(record.last).length?Math.min(...Object.values(record.last)):now;
+   if(record.startAt&&now>=record.startAt)advanceCombat(record.state,now);
+   expireDisconnected(record.state,record.last,record.firstReady,now,op==="/leave"?player.id:null);
+   record.last[player.id]=now;
+   if(op!=="/leave")record.ready[player.id]=true;
+   if(!record.startAt&&!record.state.winner&&record.roster.every(p=>record.ready[p.id]||record.state.players.find(q=>q.id===p.id).forfeited)){
+    record.startAt=now+2000;
+    const forfeited=record.state.players.filter(p=>p.forfeited).map(p=>p.id);
+    record.state=createCombat(record.roster,record.startAt);
+    for(const p of record.state.players)if(forfeited.includes(p.id)){p.hp=0;p.forfeited=true;}
    }
-   if(record.startAt&&now>=record.startAt){
-    advanceCombat(record.state,now);
-    const own=record.state.players.find(p=>p.id===player.id);
-    if(op==="/input"&&own.hp>0&&!record.state.winner&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
-   }
-   save();return json({selfId:player.id,serverTime:now,startAt:record.startAt,readyCount:Object.keys(record.ready).length,combat:combatSnapshot(record.state)});
+   const own=record.state.players.find(p=>p.id===player.id);
+   if(record.startAt&&now>=record.startAt&&op==="/input"&&own.hp>0&&!record.state.winner&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
+   save();return json({selfId:player.id,serverTime:now,startAt:record.startAt,readyCount:Object.keys(record.ready).length,reconnectGraceMs:RECONNECT_GRACE_MS,combat:combatSnapshot(record.state)});
   });}catch(e){console.error("Arena combat:",e?.message);return json({error:"Combat unavailable"},503);}
  }
 }
