@@ -1,0 +1,54 @@
+// Server-authoritative horizontal combat preview. Speeds match the existing animation clips.
+export function createCombat(players, now) {
+ const slots={Blue:0,Red:0};
+ return {time:now,startedAt:now,winner:null,players:players.map(p=>({id:p.id,team:p.team,bot:!!p.bot,x:(slots[p.team]++===0?-3:3),z:p.team==="Blue"?-11:11,hp:100,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw:p.team==="Blue"?0:Math.PI,sprint:false,fire:false,reload:false,at:now}}))};
+}
+
+export function combatInput(state,id,input,now) {
+ const p=state.players.find(p=>p.id===id&&!p.bot);
+ if(!p||p.hp<=0||state.winner||!input||!Number.isSafeInteger(input.seq)||input.seq<=p.input.seq||!Number.isFinite(input.x)||!Number.isFinite(input.z)||!Number.isFinite(input.yaw))return false;
+ if(input.weapon!==undefined&&!["rifle","shotgun","sniper"].includes(input.weapon))return false;
+ const x=Math.max(-1,Math.min(1,input.x)),z=Math.max(-1,Math.min(1,input.z)),n=Math.max(1,Math.hypot(x,z));
+ if(input.weapon&&p.weapon!==input.weapon){p.weapon=input.weapon;p.reloadUntil=0;p.reloadWeapon=null;p.nextFire=Math.max(p.nextFire,now+220);}
+ p.input={seq:input.seq,x:x/n,z:z/n,yaw:Math.atan2(Math.sin(input.yaw),Math.cos(input.yaw)),sprint:input.sprint===true,fire:input.fire===true,reload:input.reload===true,at:now};
+ return true;
+}
+
+export function advanceCombat(state,now) {
+ const specs={rifle:{cap:24,damage:23,range:46,cool:190,reload:1650},shotgun:{cap:5,damage:72,range:16,cool:820,reload:2100},sniper:{cap:4,damage:85,range:80,cool:1350,reload:2600}};
+ const boxes=[[-6,-3,1.3],[6,3,1.3],[-5,6,1.3],[5,-6,1.3],[0,0,1.3],[-12,-12,.4],[12,-12,.4],[-12,12,.4],[12,12,.4]];
+ const clear=(x,z)=>Math.abs(x)<=14.8&&Math.abs(z)<=14.8&&!boxes.some(([a,b,h])=>Math.abs(x-a)<h+.45&&Math.abs(z-b)<h+.45);
+ const rayBox=(x,z,dx,dz,a,b,h)=>{let lo=0,hi=Infinity;for(const [v,d,c] of [[x,dx,a],[z,dz,b]]){if(Math.abs(d)<1e-9){if(Math.abs(v-c)>h)return Infinity;continue;}let l=(c-h-v)/d,r=(c+h-v)/d;if(l>r)[l,r]=[r,l];lo=Math.max(lo,l);hi=Math.min(hi,r);if(hi<lo)return Infinity;}return lo;};
+ if(!Number.isFinite(now)||now<=state.time||state.winner)return;
+ if(now-state.time>500)state.time=now-500;
+ while(state.time<now&&!state.winner){
+  const dt=Math.min(50,now-state.time);state.time+=dt;const t=state.time;
+  for(const p of state.players){
+   if(p.hp<=0)continue;
+   const i=p.input,active=t-i.at<=300;
+   if(active&&!p.bot){const speed=i.sprint?2.93554:1.20792,dx=i.x*speed*dt/1000,dz=i.z*speed*dt/1000;
+    const free=(x,z)=>clear(x,z)&&!state.players.some(q=>q!==p&&q.hp>0&&Math.hypot(x-q.x,z-q.z)<.9);
+    if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;}
+   if(p.reloadUntil&&t>=p.reloadUntil){p.ammo[p.reloadWeapon]=specs[p.reloadWeapon].cap;p.reloadUntil=0;p.reloadWeapon=null;}
+  }
+  const hits=[];
+  for(const p of state.players){
+   if(p.hp<=0||p.bot||t-p.input.at>300)continue;
+   const i=p.input,w=specs[p.weapon];
+   if(!p.reloadUntil&&(i.reload||(i.fire&&p.ammo[p.weapon]===0))&&p.ammo[p.weapon]<w.cap){p.reloadUntil=t+w.reload;p.reloadWeapon=p.weapon;}
+   if(!i.fire||p.reloadUntil||t<p.nextFire||p.ammo[p.weapon]<=0)continue;
+   p.ammo[p.weapon]--;p.shots++;p.nextFire=t+w.cool;
+   const dx=Math.sin(i.yaw),dz=Math.cos(i.yaw);
+   let distance=Math.min(w.range,...boxes.map(([a,b,h])=>rayBox(p.x,p.z,dx,dz,a,b,h))),target=null;
+   for(const q of state.players){if(q===p||q.hp<=0)continue;const x=q.x-p.x,z=q.z-p.z,along=x*dx+z*dz,perp=x*x+z*z-along*along;if(along<=0||perp>.45*.45)continue;const entry=Math.max(0,along-Math.sqrt(Math.max(0,.45*.45-perp)));if(entry<distance){distance=entry;target=q;}}
+   if(target&&target.team!==p.team)hits.push([target,p.weapon==="shotgun"?Math.round(w.damage*Math.max(.25,1-distance/w.range*.65)):w.damage]);
+  }
+  for(const [p,d] of hits)p.hp=Math.max(0,p.hp-d);
+  const blue=state.players.some(p=>p.team==="Blue"&&p.hp>0),red=state.players.some(p=>p.team==="Red"&&p.hp>0);
+  if(!blue||!red)state.winner=blue?"Blue":red?"Red":"Draw";
+ }
+}
+
+export function combatSnapshot(state) {
+ return {time:state.time,winner:state.winner,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq}))};
+}

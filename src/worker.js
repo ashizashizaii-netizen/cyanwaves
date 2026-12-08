@@ -1,3 +1,7 @@
+import { ArenaLobby, arenaLobby } from "./arena-lobby.js";
+export { ArenaLobby };
+import { ArenaCombat, arenaCombat } from "./arena-combat.js";
+export { ArenaCombat };
 import { DurableObject } from "cloudflare:workers";
 const SCORE_BY_ANIMAL = [35, 70, 110, 160];
 function boardJson(data, status=200) {
@@ -405,6 +409,8 @@ async function publicChat(request,env,url){
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(url.pathname === "/api/arena/lobby") return arenaLobby(request,env);
+    if(url.pathname === "/api/arena/combat") return arenaCombat(request,env);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
     if(url.pathname==="/api/chat/avatar"){
       if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
