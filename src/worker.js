@@ -504,13 +504,15 @@ export default {
         return new Response("3D character asset fetch failed", { status: 502, headers: { "Cache-Control": "no-store" } });
       }
     }
-    // Same-origin proxy for the one-handed Viking sword model (CC BY 4.0).
+    // Same-origin proxy for the one-handed sword models (CC BY 4.0).
     // Keeps the GLB load working even when the source CDN blocks browser CORS.
-    if (url.pathname === "/api/forest-sword.glb") {
+    if (url.pathname === "/api/forest-sword.glb" || url.pathname === "/api/forest-gladius.glb") {
       if (!["GET", "HEAD"].includes(request.method))
         return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
       try {
-        const source="https://vinish-models.pages.dev/swords/viking-sword.glb";
+        const source=url.pathname === "/api/forest-gladius.glb"
+          ? "https://models.vinish.dev/swords/gladius.glb"
+          : "https://vinish-models.pages.dev/swords/viking-sword.glb";
         const upstream=await fetch(source,{cf:{cacheEverything:true,cacheTtl:86400}});
         const contentType=upstream.headers.get("Content-Type")||"";
         if(!upstream.ok || /text\/html|application\/json/i.test(contentType))
