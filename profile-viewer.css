@@ -1,0 +1,42 @@
+.cover.fighter-cover {
+  height: auto;
+  background: radial-gradient(ellipse at 50% 22%, #613389, #21122f 60%, #160e20);
+  border-bottom: 1px solid #493954;
+}
+.fighter-cover::before, .fighter-cover::after { display: none; }
+.fighter-cover + .profile-body .avatar-line { margin-top: 0; }
+.fighter-viewer { padding: 12px; }
+.fighter-stage { position: relative; height: clamp(240px, 70vw, 375px); }
+#fighterCanvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+#fighterCanvas:active { cursor: grabbing; }
+#fighterStatus { position: absolute; inset: 38% 12px auto; text-align: center; color: #e0d2f0; pointer-events: none; }
+.fighter-viewer button {
+  border: 1px solid #9872b9;
+  background: #30213f;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.fighter-viewer button:focus-visible, #fighterCanvas:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+#fighterExpand, #fighterClose { position: absolute; top: 0; right: 0; }
+#fighterClose, .fighter-dialog #fighterExpand { display: none; }
+.fighter-dialog #fighterClose { display: block; }
+.fighter-hint { margin: 4px 0 10px; text-align: center; color: #d2bddf; font-size: 13px; }
+.fighter-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fighter-options [data-fighter="Blue"][aria-pressed="true"] { background: #244aa4; border-color: #99baff; }
+.fighter-options [data-fighter="Red"][aria-pressed="true"] { background: #9b2242; border-color: #ff9db0; }
+.fighter-dialog {
+  color: white;
+  width: min(92vw, 760px);
+  max-height: 94dvh;
+  padding: 0;
+  border: 1px solid #9872b9;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 25%, #613389, #21122f 66%);
+}
+.fighter-dialog::backdrop { background: #08050de8; }
+.fighter-dialog .fighter-stage { height: min(72dvh, 660px); }
