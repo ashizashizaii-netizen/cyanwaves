@@ -470,10 +470,11 @@ function setupBlueClips(rig){
     from:joints.map(()=>BABYLON.Quaternion.Identity()),
     a:BABYLON.Quaternion.Identity(),b:BABYLON.Quaternion.Identity(),target:BABYLON.Quaternion.Identity()};
 }
-function playBlueClip(now,mode,phase){
+function playBlueClip(now,mode,phase,recovery=0){
   const state=blueMotion;
   const {clips,joints,width,a,b,target}=state;
   const {values,count}=clips[mode];
+  const idleValues=clips.idle.values;
   if(mode!==state.mode){
     joints.forEach((joint,i)=>state.from[i].copyFrom(joint.rotationQuaternion));
     state.bodyY=blueExplorerRig.body.position.y;
@@ -490,29 +491,37 @@ function playBlueClip(now,mode,phase){
   const first=index*width,second=first+width,t=frame-index;
   const mix=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((now-state.switchedAt)/state.fade));
   const idleCycle=phase*2*Math.PI;
+  const idleMotion=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((now-state.switchedAt-180)/450));
   joints.forEach((joint,i)=>{
     const p=first+1+4*i,q=second+1+4*i;
     a.set(values[p],values[p+1],values[p+2],values[p+3]);
     b.set(values[q],values[q+1],values[q+2],values[q+3]);
     BABYLON.Quaternion.SlerpToRef(a,b,t,target);
+    if(recovery>0){
+      const idle=1+4*i;
+      a.set(idleValues[idle],idleValues[idle+1],idleValues[idle+2],idleValues[idle+3]);
+      BABYLON.Quaternion.SlerpToRef(target,a,recovery,b);
+      target.copyFrom(b);
+    }
     if(mode==='idle'){
       const {head,arms}=blueExplorerRig;
       if(joint===head){
         const look=Math.sin(idleCycle)*.18+Math.sin(idleCycle*2)*.045;
-        BABYLON.Quaternion.RotationYawPitchRollToRef(look,.03*Math.sin(idleCycle-.65),-.025*Math.sin(idleCycle),a);
+        BABYLON.Quaternion.RotationYawPitchRollToRef(look*idleMotion,.03*Math.sin(idleCycle-.65)*idleMotion,-.025*Math.sin(idleCycle)*idleMotion,a);
         target.multiplyToRef(a,b);
         target.copyFrom(b).normalize();
       }else if(joint===arms[0]||joint===arms[1]){
         const swordArm=joint===arms[1];
         const swing=Math.sin(idleCycle-.8)*(swordArm?-.027:.055);
-        BABYLON.Quaternion.RotationYawPitchRollToRef(0,swing,0,a);
+        BABYLON.Quaternion.RotationYawPitchRollToRef(0,swing*idleMotion,0,a);
         target.multiplyToRef(a,b);
         target.copyFrom(b).normalize();
       }
     }
     BABYLON.Quaternion.SlerpToRef(state.from[i],target,mix,joint.rotationQuaternion);
   });
-  const dip=BABYLON.Scalar.Lerp(values[first],values[second],t);
+  const clipDip=BABYLON.Scalar.Lerp(values[first],values[second],t);
+  const dip=BABYLON.Scalar.Lerp(clipDip,idleValues[0],recovery);
   const offset=mode==='death'?dip+.2:(dip+.2)*.58;
   blueExplorerRig.body.position.y=BABYLON.Scalar.Lerp(state.bodyY,-.1+offset,mix);
 }
@@ -528,7 +537,9 @@ function updateBlueClip(now){
     const hit=[.55,.58,.66][attackStyle];
     const contact=.52;
     const phase=attack<=hit?attack*contact/hit:contact+(attack-hit)*(1-contact)/(1-hit);
-    playBlueClip(now,'attack',phase);
+    // Blend the end of the authored follow-through into the low guard.
+    const recovery=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((attack-.74)/.26));
+    playBlueClip(now,'attack',phase,recovery);
   }else if(pickupTarget){
     playBlueClip(now,'pickup',1-(pickupUntil-now)/1000);
   }else if(elapsed('hit')<1){
