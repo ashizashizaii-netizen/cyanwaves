@@ -458,7 +458,7 @@ async function prepareExternalSword(){
     return false;
   }
 }
-let blueExplorerRig=null,blueMotion=null,blueHitAt=-Infinity,blueDeathAt=-Infinity,blueTravelSpeed=0;
+let blueExplorerRig=null,blueMotion=null,blueHitAt=-Infinity,blueDeathAt=-Infinity,blueTravelSpeed=0,blueSprintInput=false,blueSprintRecoveryUntil=0;
 function setupBlueClips(rig){
   if(!window.forestBlueClips)return null;
   const joints=[rig.body,rig.head];
@@ -480,11 +480,17 @@ function setupBlueClips(rig){
     from:joints.map(()=>BABYLON.Quaternion.Identity()),
     a:BABYLON.Quaternion.Identity(),b:BABYLON.Quaternion.Identity(),target:BABYLON.Quaternion.Identity()};
 }
-function playBlueClip(now,mode,phase,recovery=0){
+function playBlueClip(now,mode,phase,recovery=0,resumeRun=false,stride=0){
   const state=blueMotion;
   const {clips,joints,width,a,b,target}=state;
   const {values,count}=clips[mode];
-  const idleValues=clips.idle.values;
+  const resumeClip=resumeRun?clips.run:clips.idle;
+  const resumeFrame=stride*(resumeClip.count-1);
+  const resumeIndex=Math.min(resumeClip.count-2,Math.floor(resumeFrame));
+  const resumeFirst=resumeIndex*width;
+  const resumeSecond=resumeFirst+width;
+  const resumeFraction=resumeFrame-resumeIndex;
+  const resumeValues=resumeClip.values;
   if(mode!==state.mode){
     joints.forEach((joint,i)=>state.from[i].copyFrom(joint.rotationQuaternion));
     state.bodyY=blueExplorerRig.body.position.y;
@@ -507,10 +513,14 @@ function playBlueClip(now,mode,phase,recovery=0){
     a.set(values[p],values[p+1],values[p+2],values[p+3]);
     b.set(values[q],values[q+1],values[q+2],values[q+3]);
     BABYLON.Quaternion.SlerpToRef(a,b,t,target);
-    if(recovery>0){
-      const idle=1+4*i;
-      a.set(idleValues[idle],idleValues[idle+1],idleValues[idle+2],idleValues[idle+3]);
-      BABYLON.Quaternion.SlerpToRef(target,a,recovery,b);
+    // Keep the stride in the legs while the upper body performs the swing.
+    const blend=resumeRun&&i>=8?1:recovery;
+    if(blend>0){
+      const p=resumeFirst+1+4*i,q=resumeSecond+1+4*i;
+      a.set(resumeValues[p],resumeValues[p+1],resumeValues[p+2],resumeValues[p+3]);
+      b.set(resumeValues[q],resumeValues[q+1],resumeValues[q+2],resumeValues[q+3]);
+      BABYLON.Quaternion.SlerpToRef(a,b,resumeFraction,a);
+      BABYLON.Quaternion.SlerpToRef(target,a,blend,b);
       target.copyFrom(b);
     }
     if(mode==='idle'){
@@ -531,7 +541,8 @@ function playBlueClip(now,mode,phase,recovery=0){
     BABYLON.Quaternion.SlerpToRef(state.from[i],target,mix,joint.rotationQuaternion);
   });
   const clipDip=BABYLON.Scalar.Lerp(values[first],values[second],t);
-  const dip=BABYLON.Scalar.Lerp(clipDip,idleValues[0],recovery);
+  const resumeDip=BABYLON.Scalar.Lerp(resumeValues[resumeFirst],resumeValues[resumeSecond],resumeFraction);
+  const dip=BABYLON.Scalar.Lerp(clipDip,resumeDip,recovery);
   const offset=mode==='death'?dip+.2:(dip+.2)*.58;
   blueExplorerRig.body.position.y=BABYLON.Scalar.Lerp(state.bodyY,-.1+offset,mix);
 }
@@ -547,15 +558,18 @@ function updateBlueClip(now){
     const hit=[.55,.58,.66][attackStyle];
     const contact=.52;
     const phase=attack<=hit?attack*contact/hit:contact+(attack-hit)*(1-contact)/(1-hit);
-    // Blend the end of the authored follow-through into the low guard.
+    // Settle into the active stride when the player keeps sprinting.
     const recovery=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((attack-.74)/.26));
-    playBlueClip(now,'attack',phase,recovery);
+    const movingAttack=blueSprintInput&&blueTravelSpeed>.24;
+    blueSprintRecoveryUntil=movingAttack?now+400:0;
+    playBlueClip(now,'attack',phase,recovery,movingAttack,movingAttack?stride:0);
   }else if(pickupTarget){
     playBlueClip(now,'pickup',1-(pickupUntil-now)/1000);
   }else if(elapsed('hit')<1){
     playBlueClip(now,'hit',elapsed('hit'));
   }else if(blueTravelSpeed>.24){
-    const mode=blueTravelSpeed>PLAYER_GAIT.walk.speed*1.1?'run':blueTravelSpeed>PLAYER_GAIT.walk.speed*.9?'jog':'walk';
+    const continuingSprint=blueSprintInput&&now<blueSprintRecoveryUntil;
+    const mode=continuingSprint||blueTravelSpeed>PLAYER_GAIT.walk.speed*1.1?'run':blueTravelSpeed>PLAYER_GAIT.walk.speed*.9?'jog':'walk';
     playBlueClip(now,mode,stride);
   }else{
     playBlueClip(now,'idle',0);
@@ -1397,7 +1411,7 @@ window.addEventListener('online',()=>void lbFlush());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void lbFlush()});
 if(lbPending.length)void lbFlush();
 
-function save(){localStorage.setItem('dreamForestPoints',String(points))}function update(){ $('hpText').textContent=Math.ceil(hp);$('hpBar').style.width=hp+'%';$('points').textContent=points;$('meat').textContent=meat;$('weapon').textContent=weapons[weapon];$('zone').textContent=player.position.z<62.5?'Deer':player.position.z<250?'Bear':player.position.z<437.5?'Tiger':'Lion'}function reset(){blueDeathAt=-Infinity;blueHitAt=-Infinity;attackVictim=null;attackApplied=false;heroClipPlaybackRate=1;$('aimCrosshair').classList.remove('ready');for(const p of orangeParticles)p.mesh.dispose();orangeParticles.length=0;heroMotion='';moveSpeed=0;walkPhase=0;hp=100;meat=0;weapon=0;dead=false;player.position.set(0,terrainHeight(0,-112),-112);applyCameraLook(0,true);drops.splice(0).forEach(d=>d.node.dispose());spawn();resolveAnimalCrowding();resolveForestCollision(player.position,.46);$('over').classList.remove('show');update();tell('Explore freely. Reach the north edge of the forest!');storyStage=0;storySay('DAY 1 · Lost in the forest. Follow the trail north.',4400)}function die(){if(dead)return;blueDeathAt=performance.now();dead=true;sound('hurt');lastPos=player.position.clone();lastWeapon=weapon;lastMeat=meat;$('overTitle').textContent='Game Over';$('overInfo').textContent='Restart with a basic sword, or continue with your gear.';$('continue').disabled=points<500;$('over').classList.add('show')}let lastAttack=0,comboIndex=0,attackDuration=540,attackVictim=null,attackApplied=false,attackStyle=0;
+function save(){localStorage.setItem('dreamForestPoints',String(points))}function update(){ $('hpText').textContent=Math.ceil(hp);$('hpBar').style.width=hp+'%';$('points').textContent=points;$('meat').textContent=meat;$('weapon').textContent=weapons[weapon];$('zone').textContent=player.position.z<62.5?'Deer':player.position.z<250?'Bear':player.position.z<437.5?'Tiger':'Lion'}function reset(){blueSprintRecoveryUntil=0;blueDeathAt=-Infinity;blueHitAt=-Infinity;attackVictim=null;attackApplied=false;heroClipPlaybackRate=1;$('aimCrosshair').classList.remove('ready');for(const p of orangeParticles)p.mesh.dispose();orangeParticles.length=0;heroMotion='';moveSpeed=0;walkPhase=0;hp=100;meat=0;weapon=0;dead=false;player.position.set(0,terrainHeight(0,-112),-112);applyCameraLook(0,true);drops.splice(0).forEach(d=>d.node.dispose());spawn();resolveAnimalCrowding();resolveForestCollision(player.position,.46);$('over').classList.remove('show');update();tell('Explore freely. Reach the north edge of the forest!');storyStage=0;storySay('DAY 1 · Lost in the forest. Follow the trail north.',4400)}function die(){if(dead)return;blueDeathAt=performance.now();dead=true;sound('hurt');lastPos=player.position.clone();lastWeapon=weapon;lastMeat=meat;$('overTitle').textContent='Game Over';$('overInfo').textContent='Restart with a basic sword, or continue with your gear.';$('continue').disabled=points<500;$('over').classList.add('show')}let lastAttack=0,comboIndex=0,attackDuration=540,attackVictim=null,attackApplied=false,attackStyle=0;
 const swordReach=e=>Math.min(4.15,e.bodyLength+2.25);
 function rayBodyIntersection(ray,e,cy,cz,rx,ry,rz){
   // Animal-local, rotated ellipsoid hit test. Returns distance along camera ray.
@@ -1503,9 +1517,10 @@ $('eat').onclick=()=>{if(!dead&&meat>0&&hp<100){meat--;hp=Math.min(100,hp+20);te
 const actualTravel=Math.hypot(player.position.x-beforeX,player.position.z-beforeZ);
 const actualMoveSpeed=dt>.00001?Math.min(PLAYER_GAIT.run.speed*1.5,actualTravel/dt):0;
 blueTravelSpeed=actualMoveSpeed;
+blueSprintInput=sprinting&&magnitude>.08&&!pickupTarget;
 const nextStage=player.position.z<62.5?0:player.position.z<250?1:player.position.z<437.5?2:3;
 if(nextStage!==storyStage){storyStage=nextStage;storySay(['','CHAPTER 2 · Bears roam nearby. Collect food and stay alive.','CHAPTER 3 · Tiger territory. Keep moving toward the northern ridge.','FINAL CHAPTER · Lions guard the exit. Survive and escape.'][nextStage],4400)}
-updatePickup(now);const picking=!!pickupTarget;const moving=actualMoveSpeed>.24&&!picking;if(attacking&&attackVictim&&enemies.includes(attackVictim)){const v=attackVictim.node.position.subtract(player.position);if(v.lengthSquared()>.1){const targetAngle=Math.atan2(v.x,v.z),angleDelta=Math.atan2(Math.sin(targetAngle-player.rotation.y),Math.cos(targetAngle-player.rotation.y));player.rotation.y+=angleDelta*Math.min(1,dt*13)}}else if(moving){const targetAngle=Math.atan2(worldX,worldZ),angleDelta=Math.atan2(Math.sin(targetAngle-player.rotation.y),Math.cos(targetAngle-player.rotation.y));player.rotation.y+=angleDelta*Math.min(1,dt*(sprinting?9:13))}if(moving)walkPhase+=actualTravel/((sprinting&&actualMoveSpeed>PLAYER_GAIT.walk.speed*1.10)?PLAYER_GAIT.run.stride:PLAYER_GAIT.walk.stride)*Math.PI*2;
+updatePickup(now);const picking=!!pickupTarget;const moving=actualMoveSpeed>.24&&!picking;if(attacking&&attackVictim&&enemies.includes(attackVictim)){const v=attackVictim.node.position.subtract(player.position);if(v.lengthSquared()>.1){const targetAngle=Math.atan2(v.x,v.z),angleDelta=Math.atan2(Math.sin(targetAngle-player.rotation.y),Math.cos(targetAngle-player.rotation.y));player.rotation.y+=angleDelta*Math.min(1,dt*13)}}else if(moving){const targetAngle=Math.atan2(worldX,worldZ),angleDelta=Math.atan2(Math.sin(targetAngle-player.rotation.y),Math.cos(targetAngle-player.rotation.y));player.rotation.y+=angleDelta*Math.min(1,dt*(sprinting?9:13))}if(moving)walkPhase+=actualTravel/((sprinting&&(actualMoveSpeed>PLAYER_GAIT.walk.speed*1.10||(blueMotion&&blueSprintInput&&(attacking||now<blueSprintRecoveryUntil))))?PLAYER_GAIT.run.stride:PLAYER_GAIT.walk.stride)*Math.PI*2;
 moveBlend=BABYLON.Scalar.Lerp(moveBlend,moving?Math.min(1,actualMoveSpeed/(sprinting?PLAYER_GAIT.run.speed*.65:PLAYER_GAIT.walk.speed*.65)):0,Math.min(1,dt*10));const swing=Math.sin(walkPhase)*(sprinting?.72:.46)*moveBlend;leftLeg.rotation.x=BABYLON.Scalar.Lerp(leftLeg.rotation.x,swing,Math.min(1,dt*14));rightLeg.rotation.x=BABYLON.Scalar.Lerp(rightLeg.rotation.x,-swing,Math.min(1,dt*14));leftArm.rotation.x=BABYLON.Scalar.Lerp(leftArm.rotation.x,-swing*.65,Math.min(1,dt*12));const attackProgress=(now-attackTime)/attackDuration;const inAttack=attackProgress>=0&&attackProgress<1;
 // Strike impacts line up with the acceleration/through-swing in getCombatPose.
 if(inAttack&&attackProgress>=[.55,.58,.66][attackStyle])applySwordHit();
