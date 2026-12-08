@@ -32,3 +32,6 @@
 
 /* Four-tab mobile community navigation */
 .bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr))}.bottom-nav a span svg{display:block;width:25px;height:25px}@media(max-width:600px){.bottom-nav a{font-size:10px}.bottom-nav a span{font-size:24px}}
+
+.game-art.duelvora-art{height:auto;background:#151624}
+.duelvora-art img{display:block;width:100%;height:auto}
