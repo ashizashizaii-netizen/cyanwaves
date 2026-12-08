@@ -406,9 +406,43 @@ async function publicChat(request,env,url){
  if(!fresh)return result;const h=new Headers(result.headers);h.append("Set-Cookie",authCookie("__Host-dream_chat",guest,2592000));return new Response(result.body,{status:result.status,headers:h});
 }
 
+const forestModelSources = new Map([
+  [
+    "/api/forest/models/doe.glb",
+    "https://gobkit.com/freebies/animal006/Doe.glb"
+  ],
+  [
+    "/api/forest/models/bear.glb",
+    "https://raw.githubusercontent.com/ashizaii7-beep/Cyan-Waves/main/assets/grizzly-bear.glb"
+  ],
+  [
+    "/api/forest/models/tiger.glb",
+    "https://gobkit.com/freebies/animal008/Tiger.glb"
+  ],
+  [
+    "/api/forest/models/lion.glb",
+    "https://gobkit.com/freebies/animal006/Lion.glb"
+  ]
+]);
+
+async function serveForestModel(request, source) {
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+  try {
+    const upstream = await fetch(source, { signal: AbortSignal.timeout(20000), cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 86400, "400-599": 0 } } });
+    if (!upstream.ok || upstream.headers.get("content-type")?.includes("text/html")) {
+      return new Response(null, { status: 502 });
+    }
+    return new Response(upstream.body, { headers: { "Content-Type": "model/gltf-binary", "Cache-Control": "public, max-age=86400" } });
+  } catch {
+    return new Response(null, { status: 502 });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const modelSource = forestModelSources.get(url.pathname);
+    if (modelSource) return serveForestModel(request, modelSource);
     if(url.pathname === "/api/arena/lobby") return arenaLobby(request,env);
     if(url.pathname === "/api/arena/combat") return arenaCombat(request,env);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
