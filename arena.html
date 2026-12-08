@@ -289,8 +289,8 @@ const CAMERA_CLEARANCE=.24,SHOULDER_OFFSET=.72,LOOK_HEIGHT=.34;
 const SFX=(()=>{
  const Ctx=window.AudioContext||window.webkitAudioContext;
  let ctx=null,master=null,enabled=true,ambience=null,noiseBuffer=null,loading=false;
- const samples={step:['step1.ogg','step2.ogg','step3.ogg'],jump:['jump.ogg'],crouch:['crouch.ogg'],land:['land.wav'],shot:['rifle.wav'],enemy:['rifle.wav'],sniper:['sniper.wav'],shotgun:['shotgun.wav'],reload:['reload.wav']};
- const levels={step:.55,jump:.43,crouch:.36,land:.65,shot:.85,enemy:.85,sniper:.85,shotgun:.85,reload:.55};
+ const samples={step:['step1.ogg','step2.ogg','step3.ogg'],jump:['jump.ogg'],crouch:['crouch.ogg'],land:['land.wav'],shot:['rifle-v2.ogg'],enemy:['rifle-v2.ogg'],sniper:['sniper-v2.ogg'],shotgun:['shotgun-v2.wav'],reload:['reload-rifle-v2.ogg'],reloadRifle:['reload-rifle-v2.ogg'],reloadSniper:['reload-sniper-v2.ogg'],reloadShotgun:['reload-shotgun-v2.wav']};
+ const levels={step:.55,jump:.43,crouch:.36,land:.65,shot:1.05,enemy:1.05,sniper:1.1,shotgun:1.1,reload:.55,reloadRifle:.55,reloadSniper:.55,reloadShotgun:.55};
  const buffers=new Map(),last=new Map();
  function preload(){
   if(loading)return;loading=true;
@@ -305,7 +305,7 @@ const SFX=(()=>{
   const choices=available.length?available:files;
   const file=choices[Math.floor(Math.random()*choices.length)];last.set(name,file);
   const source=ctx.createBufferSource(),gain=ctx.createGain();
-  source.buffer=buffers.get(file);source.playbackRate.value=.96+Math.random()*.08;
+  source.buffer=buffers.get(file);source.playbackRate.value=name.startsWith('reload')?1:.98+Math.random()*.04;
   let distance=1,pan=0;
   if(position){
    const dx=position.x-player.position.x,dz=position.z-player.position.z;
@@ -357,6 +357,8 @@ const SFX=(()=>{
  function play(name,position=null,volume=1){
   if(!enabled||document.hidden||!init())return;
   if(sample(name,position,volume))return;
+  // Do not substitute artificial firing/reload noises for unavailable recordings.
+  if(['shot','enemy','shotgun','sniper'].includes(name)||name.startsWith('reload'))return;
   switch(name){
    case 'step':noise(.075,.075,110);tone(95,.05,'sine',.06,65);break;
    case 'jump':noise(.055,.055,180);break;
@@ -409,7 +411,7 @@ document.getElementById('cameraToggle').addEventListener('pointerdown',e=>{e.pre
 canvas.addEventListener('wheel',e=>{e.preventDefault();setCameraMode(cameraMode+(e.deltaY>0?1:-1));},{passive:false});
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();if(!e.repeat)requestJump()}if(e.code==='KeyF'&&!e.repeat)fire();if(e.code==='KeyC'&&!e.repeat)setCrouch(!crouchOn);if(e.code==='KeyQ'&&!e.repeat)setADS(!adsOn);if(e.code==='KeyR')reload();if(!e.repeat&&['Digit1','Digit2','Digit3'].includes(e.code))selectWeapon(['shotgun','rifle','sniper'][Number(e.code.slice(-1))-1])});document.addEventListener('keyup',e=>keys[e.code]=false);canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){if(e.button===0)fire();if(e.button===2){e.preventDefault();setADS(!adsOn);}}});
 document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();requestJump()});
-window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;stick.x=stick.y=0;knob.style.transform='none';stickPointer=null;firingPointer=null;drag=false;aimPointer=null;jumpQueued=false;});function reload(){if(onlineMatch){onlineReload=true;return;}if(ended||reloadTimer>0||ammo===weaponSpec(playerRig).capacity)return;reloadTimer=weaponSpec(playerRig).reload;SFX.play('reload');update()}
+window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;stick.x=stick.y=0;knob.style.transform='none';stickPointer=null;firingPointer=null;drag=false;aimPointer=null;jumpQueued=false;});function reload(){if(onlineMatch){onlineReload=true;return;}if(ended||reloadTimer>0||ammo===weaponSpec(playerRig).capacity)return;reloadTimer=weaponSpec(playerRig).reload;SFX.play(({rifle:'reloadRifle',sniper:'reloadSniper',shotgun:'reloadShotgun'})[playerRig.weaponId]||'reload');update()}
 let drag=false,aimPointer=null,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{if(aimPointer!==null)return;aimPointer=e.pointerId;drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==aimPointer)return;const sens=1-.55*adsBlend;yaw+=(e.clientX-lastX)*.005*sens;pitch=clamp(pitch+(e.clientY-lastY)*.004*sens,-.6,.6);lastX=e.clientX;lastY=e.clientY});function endAim(e){if(e.pointerId===aimPointer){drag=false;aimPointer=null}}canvas.addEventListener('pointerup',endAim);canvas.addEventListener('pointercancel',endAim);
 const pad=document.getElementById('stick'),knob=document.getElementById('knob');let stickPointer=null;
 function padMove(e){
@@ -794,7 +796,7 @@ function acceptOnline(data){
  for(const p of state.players){
   let entry=onlineRigs.get(p.id);
   if(!entry){const root=BABYLON.MeshBuilder.CreateCapsule('net-'+p.id,{height:2,radius:.45},scene);root.position.set(p.x,1,p.z);root.rotation.y=p.yaw;root.checkCollisions=false;const rig=buildFighter(root,p.team==='Blue'?'#2563EB':'#D6001C',p.team==='Blue'?'#1E40AF':'#8B000E');const flash=BABYLON.MeshBuilder.CreateSphere(root.name+'Flash',{diameter:.10,segments:5},scene);flash.parent=rig.weapon;flash.material=muzzleFlashMat;flash.isPickable=false;flash.setEnabled(false);rig.flash=flash;rig.flashTime=0;entry={root,rig,target:p,shots:p.shots};onlineRigs.set(p.id,entry);for(const id of Object.keys(WEAPONS))loadWeaponModel(rig,id);}
-  if(p.reloadUntil>state.time&&p.reloadUntil>(entry.target.reloadUntil||0))SFX.play('reload',p.id===onlineSelf?null:p);
+  if(p.reloadUntil>state.time&&p.reloadUntil>(entry.target.reloadUntil||0))SFX.play(({rifle:'reloadRifle',sniper:'reloadSniper',shotgun:'reloadShotgun'})[p.weapon]||'reload',p.id===onlineSelf?null:p);
   entry.target=p;
   if(p.shots>entry.shots){entry.rig.recoil=1;flashShot(entry.rig);SFX.play(WEAPONS[p.weapon].sound,p.id===onlineSelf?null:p);}
   entry.shots=p.shots;entry.root.setEnabled(p.hp>0||p.id===onlineSelf);
