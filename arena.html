@@ -449,7 +449,7 @@ pad.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)padMove(e)}
 function padEnd(e){if(e.pointerId!==stickPointer)return;stickPointer=null;stick.x=stick.y=0;knob.style.transform='none';}
 pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);pad.addEventListener('lostpointercapture',padEnd);
 const fireButton=document.getElementById('fire');let firingPointer=null;fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(firingPointer!==null)return;firingPointer=e.pointerId;fireButton.setPointerCapture(e.pointerId);fire()});function stopFiring(e){if(e.pointerId===firingPointer)firingPointer=null}fireButton.addEventListener('pointerup',stopFiring);fireButton.addEventListener('pointercancel',stopFiring);fireButton.addEventListener('lostpointercapture',stopFiring);document.getElementById('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
-function update(){document.getElementById('health').textContent='HP '+hp;document.getElementById('ammo').textContent=reloadTimer>0?'RELOADING '+Math.ceil(reloadTimer*10)/10+'s':weaponSpec(playerRig).label+' '+ammo+' / '+weaponSpec(playerRig).capacity;document.getElementById('score').textContent=onlineMatch?onlineScore:'YOU '+playerWins+' : '+botWins+' BOT'}
+const hudNodes=['health','ammo','score'].map(id=>document.getElementById(id));function update(){const values=['HP '+hp,reloadTimer>0?'RELOADING '+Math.ceil(reloadTimer*10)/10+'s':weaponSpec(playerRig).label+' '+ammo+' / '+weaponSpec(playerRig).capacity,onlineMatch?onlineScore:'YOU '+playerWins+' : '+botWins+' BOT'];for(let i=0;i<hudNodes.length;i++){if(hudNodes[i].textContent!==values[i])hudNodes[i].textContent=values[i];}}
 // Every solid world mesh blocks shots, regardless of its name. Decorative paint does not.
 const SHOT_RANGE=80,SHOT_EPS=.002;
 function isShotBlocker(mesh,shooter){
@@ -896,11 +896,30 @@ function acceptOnline(data){
 }
 function onlineFrame(dt){
  tickImpacts(dt);
- if(onlineState){for(const [id,e] of onlineRigs){const p=e.target,before=e.root.position.clone(),blend=1-Math.exp(-dt*16);e.root.position.x+=(p.x-e.root.position.x)*blend;e.root.position.z+=(p.z-e.root.position.z)*blend;e.root.position.y=p.hp<=0?(p.y??1):e.root.position.y+((p.y??1)-e.root.position.y)*blend;if(p.hp<=0){tickDeath(e.rig,dt);continue;}if(id===onlineSelf)e.root.rotation.y=yaw;else e.root.rotation.y+=Math.atan2(Math.sin(p.yaw-e.root.rotation.y),Math.cos(p.yaw-e.root.rotation.y))*blend;if(e.rig.weaponId!==p.weapon&&id!==onlineSelf){e.rig.weaponId=p.weapon;refreshWeaponModel(e.rig);}if(p.hp>0){const moved=e.root.position.subtract(before);moved.y=0;const motion={state:p.motion||'ground',time:p.motionTime||0,vy:p.vy||0};if(animateLocomotion(e.rig,dt,moved,e.root.rotation.y,motion,!!p.crouch))SFX.play('step',id===onlineSelf?null:e.root.position,e.rig.runBlend>.5?1.2:.75);e.rig.recoil=Math.max(0,e.rig.recoil-dt/.24);tickFlash(e.rig,dt);const progress=p.reloadUntil>onlineState.time?Math.max(.001,1-(p.reloadUntil-onlineState.time)/1000/WEAPONS[p.weapon].reload):0;const aiming=id===onlineSelf?adsBlend:0;const low=progress===0&&e.rig.recoil<.05?e.rig.runBlend*(1-aiming):0;poseArms(e.rig,(id===onlineSelf?pitch:p.pitch||0)-e.rig.body.rotation.x,progress,e.rig.recoil,aiming,low,Math.sin(e.rig.animTime*2.4)*(1-e.rig.moveBlend));}}}
+ if(onlineState){for(const [id,e] of onlineRigs){const p=e.target,beforeX=e.root.position.x,beforeZ=e.root.position.z,blend=1-Math.exp(-dt*16);e.root.position.x+=(p.x-e.root.position.x)*blend;e.root.position.z+=(p.z-e.root.position.z)*blend;e.root.position.y=p.hp<=0?(p.y??1):e.root.position.y+((p.y??1)-e.root.position.y)*blend;if(p.hp<=0){tickDeath(e.rig,dt);continue;}if(id===onlineSelf)e.root.rotation.y=yaw;else e.root.rotation.y+=Math.atan2(Math.sin(p.yaw-e.root.rotation.y),Math.cos(p.yaw-e.root.rotation.y))*blend;if(e.rig.weaponId!==p.weapon&&id!==onlineSelf){e.rig.weaponId=p.weapon;refreshWeaponModel(e.rig);}if(p.hp>0){const moved=e.moveScratch||(e.moveScratch=new BABYLON.Vector3());moved.set(e.root.position.x-beforeX,0,e.root.position.z-beforeZ);const motion=e.motionScratch||(e.motionScratch={});motion.state=p.motion||'ground';motion.time=p.motionTime||0;motion.vy=p.vy||0;if(animateLocomotion(e.rig,dt,moved,e.root.rotation.y,motion,!!p.crouch))SFX.play('step',id===onlineSelf?null:e.root.position,e.rig.runBlend>.5?1.2:.75);e.rig.recoil=Math.max(0,e.rig.recoil-dt/.24);tickFlash(e.rig,dt);const progress=p.reloadUntil>onlineState.time?Math.max(.001,1-(p.reloadUntil-onlineState.time)/1000/WEAPONS[p.weapon].reload):0;const aiming=id===onlineSelf?adsBlend:0;const low=progress===0&&e.rig.recoil<.05?e.rig.runBlend*(1-aiming):0;poseArms(e.rig,(id===onlineSelf?pitch:p.pitch||0)-e.rig.body.rotation.x,progress,e.rig.recoil,aiming,low,Math.sin(e.rig.animTime*2.4)*(1-e.rig.moveBlend));}}}
  const zoom=CAMERA_PRESETS[cameraMode],blend=1-Math.exp(-dt*10);adsBlend+=((adsOn?1:0)-adsBlend)*blend;cameraDistance+=(zoom.distance+(2.25-zoom.distance)*adsBlend-cameraDistance)*blend;camera.fov+=(zoom.fov+((selectedWeapon==='sniper'?.16:weaponSpec(playerRig).fov)-zoom.fov)*adsBlend-camera.fov)*blend;const frame=calculateCameraFrame(),safe=frame.safe;cameraSafe=cameraSafe===0||safe<cameraSafe?safe:cameraSafe+(safe-cameraSafe)*blend;camera.position.copyFrom(frame.anchor.add(frame.offset.scale(Math.min(cameraSafe,safe))));camera.setTarget(camera.position.add(frame.direction.scale(20)));
 }
 
 const settings=document.getElementById('arenaSettings');function refreshSettings(){document.getElementById('settingsCamera').textContent=CAMERA_PRESETS[cameraMode].name;document.getElementById('settingsSound').textContent=document.getElementById('soundToggle').getAttribute('aria-pressed')==='true'?'ON':'OFF';}document.getElementById('settingsToggle').onclick=()=>{for(const k of Object.keys(keys))keys[k]=false;stick.x=stick.y=0;knob.style.transform='none';firingPointer=null;drag=false;aimPointer=null;stickPointer=null;jumpQueued=false;if(onlineMatch)onlineFire=onlineReload=false;refreshSettings();settings.showModal();};document.getElementById('settingsClose').onclick=()=>settings.close();document.getElementById('settingsCamera').onclick=()=>{setCameraMode((cameraMode+1)%CAMERA_PRESETS.length);refreshSettings();};document.getElementById('settingsSound').onclick=()=>{SFX.toggle();refreshSettings();};
 for(const id of Object.keys(WEAPONS))loadWeaponModel(playerRig,id);if(!onlineMatch)loadWeaponModel(botRig,'rifle');else initOnline();
- engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());update()})();
+ // Adaptive 3D resolution on touch phones only. Never changes simulation or HUD sizing.
+ const mobilePerf=matchMedia('(pointer: coarse)').matches&&Math.min(screen.width,screen.height)<=900;
+ const nativeScale=engine.getHardwareScalingLevel();
+ let perfScale=nativeScale,perfFrames=0,perfMs=0,slowWindows=0,fastWindows=0;
+ const maxPerfScale=Math.max(nativeScale,1.6);
+ engine.runRenderLoop(()=>{
+   scene.render();
+   if(!mobilePerf||document.hidden)return;
+   const ms=engine.getDeltaTime();
+   if(!Number.isFinite(ms)||ms<=0||ms>250){perfFrames=perfMs=slowWindows=fastWindows=0;return;}
+   perfFrames++;perfMs+=ms;
+   if(perfMs<2000)return;
+   const fps=1000*perfFrames/perfMs;perfFrames=perfMs=0;
+   slowWindows=fps<43?slowWindows+1:0;fastWindows=fps>56?fastWindows+1:0;
+   let next=perfScale;
+   if(slowWindows>=2)next=Math.min(maxPerfScale,perfScale*1.15);
+   else if(fastWindows>=4)next=Math.max(nativeScale,perfScale/1.15);
+   if(Math.abs(next-perfScale)>.01){perfScale=next;engine.setHardwareScalingLevel(perfScale);slowWindows=fastWindows=0;}
+ });
+ window.addEventListener('resize',()=>engine.resize());update()})();
 </script></body></html>
