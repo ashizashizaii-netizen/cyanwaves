@@ -27,14 +27,14 @@ export class ArenaCombat extends DurableObject{
    const save=()=>this.sql.exec("INSERT INTO combat(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",JSON.stringify(record));
    if(op==="/init"){
     const roster=body.roster;
-    if(!Array.isArray(roster)||![2,4].includes(roster.length)||roster.some(p=>!p||!uuid.test(p.id)||!token.test(p.actor)||p.bot||!["Blue","Red"].includes(p.team))||new Set(roster.map(p=>p.actor)).size!==roster.length||new Set(roster.map(p=>p.id)).size!==roster.length||roster.filter(p=>p.team==="Blue").length!==roster.length/2)return json({error:"Invalid roster"},400);
-    if(record){const same=roster.length===record.roster.length&&roster.every(p=>record.roster.some(q=>p.actor===q.actor&&p.id===q.id&&p.team===q.team));return json({ok:same},same?200:409);}
+    if(!Array.isArray(roster)||![2,4].includes(roster.length)||roster.some(p=>!p||!uuid.test(p.id)||(p.bot? p.actor!=null : !token.test(p.actor))||!["Blue","Red"].includes(p.team))||new Set(roster.filter(p=>!p.bot).map(p=>p.actor)).size!==roster.filter(p=>!p.bot).length||!roster.some(p=>!p.bot)||new Set(roster.map(p=>p.id)).size!==roster.length||roster.filter(p=>p.team==="Blue").length!==roster.length/2)return json({error:"Invalid roster"},400);
+    if(record){const same=roster.length===record.roster.length&&roster.every(p=>record.roster.some(q=>p.actor===q.actor&&p.id===q.id&&p.team===q.team&&!!p.bot===!!q.bot));return json({ok:same},same?200:409);}
     record={roster,created:now,state:createCombat(roster,now),last:{},ready:{},startAt:null};save();return json({ok:true});
    }
    const actor=(request.headers.get("Authorization")||"").slice(7);
    if(!token.test(actor))return json({error:"Invalid session"},401);
    if(!record)return json({error:"Match not initialized"},404);
-   const player=record.roster.find(p=>p.actor===actor);
+   const player=record.roster.find(p=>!p.bot&&p.actor===actor);
    if(!player)return json({error:"Not a match member"},403);
    if(now-record.created>600000)return json({error:"Match expired"},410);
    if(op!=="/state"&&op!=="/input"&&op!=="/leave")return json({error:"Unknown operation"},404);
@@ -45,7 +45,7 @@ export class ArenaCombat extends DurableObject{
    expireDisconnected(record.state,record.last,record.firstReady,now,op==="/leave"?player.id:null);
    record.last[player.id]=now;
    if(op!=="/leave")record.ready[player.id]=true;
-   if(!record.startAt&&!record.state.winner&&record.roster.every(p=>record.ready[p.id]||record.state.players.find(q=>q.id===p.id).forfeited)){
+   if(!record.startAt&&!record.state.winner&&record.roster.every(p=>p.bot||record.ready[p.id]||record.state.players.find(q=>q.id===p.id).forfeited)){
     record.startAt=now+2000;
     const forfeited=record.state.players.filter(p=>p.forfeited).map(p=>p.id);
     record.state=createCombat(record.roster,record.startAt);
@@ -53,7 +53,7 @@ export class ArenaCombat extends DurableObject{
    }
    const own=record.state.players.find(p=>p.id===player.id);
    if(record.startAt&&now>=record.startAt&&op==="/input"&&own.hp>0&&!record.state.winner&&!combatInput(record.state,player.id,body.input,now)){save();return json({error:"Invalid or stale input"},409);}
-   save();return json({selfId:player.id,serverTime:now,startAt:record.startAt,readyCount:Object.keys(record.ready).length,reconnectGraceMs:RECONNECT_GRACE_MS,combat:combatSnapshot(record.state)});
+   save();return json({selfId:player.id,serverTime:now,startAt:record.startAt,readyCount:record.roster.filter(p=>p.bot||record.ready[p.id]).length,reconnectGraceMs:RECONNECT_GRACE_MS,combat:combatSnapshot(record.state)});
   });}catch(e){console.error("Arena combat:",e?.message);return json({error:"Combat unavailable"},503);}
  }
 }

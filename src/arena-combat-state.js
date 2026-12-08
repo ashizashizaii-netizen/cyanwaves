@@ -25,20 +25,36 @@ export function advanceCombat(state,now) {
   const dt=Math.min(50,now-state.time);state.time+=dt;const t=state.time;
   for(const p of state.players){
    if(p.hp<=0)continue;
+   if(p.bot){
+    const enemies=state.players.filter(q=>q.team!==p.team&&q.hp>0).sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
+    const target=enemies[0];
+    if(target){
+     const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz);
+     const visible=!boxes.some(([a,b,h])=>rayBox(p.x,p.z,Math.sin(yaw),Math.cos(yaw),a,b,h)<d);
+     let mx=0,mz=0;
+     if(d>8||!visible){
+      const offsets=[0,.65,-.65,1.3,-1.3,Math.PI/2,-Math.PI/2,Math.PI];
+      for(const angle of offsets){const vx=Math.sin(yaw+angle),vz=Math.cos(yaw+angle);
+       if(clear(p.x+vx*.7,p.z+vz*.7)&&!state.players.some(q=>q!==p&&q.hp>0&&Math.hypot(p.x+vx*.7-q.x,p.z+vz*.7-q.z)<.9)){mx=vx;mz=vz;break;}
+      }
+     }
+     p.input={...p.input,x:mx,z:mz,yaw,sprint:d>12,fire:visible&&d<22,reload:p.ammo[p.weapon]===0,at:t};
+    }else p.input={...p.input,x:0,z:0,fire:false,reload:false,at:t};
+   }
    const i=p.input,active=t-i.at<=300;
-   if(active&&!p.bot){const speed=i.sprint?2.93554:1.20792,dx=i.x*speed*dt/1000,dz=i.z*speed*dt/1000;
+   if(active){const speed=i.sprint?2.93554:1.20792,dx=i.x*speed*dt/1000,dz=i.z*speed*dt/1000;
     const free=(x,z)=>clear(x,z)&&!state.players.some(q=>q!==p&&q.hp>0&&Math.hypot(x-q.x,z-q.z)<.9);
     if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;}
    if(p.reloadUntil&&t>=p.reloadUntil){p.ammo[p.reloadWeapon]=specs[p.reloadWeapon].cap;p.reloadUntil=0;p.reloadWeapon=null;}
   }
   const hits=[];
   for(const p of state.players){
-   if(p.hp<=0||p.bot||t-p.input.at>300)continue;
+   if(p.hp<=0||t-p.input.at>300)continue;
    const i=p.input,w=specs[p.weapon];
    if(!p.reloadUntil&&(i.reload||(i.fire&&p.ammo[p.weapon]===0))&&p.ammo[p.weapon]<w.cap){p.reloadUntil=t+w.reload;p.reloadWeapon=p.weapon;}
    if(!i.fire||p.reloadUntil||t<p.nextFire||p.ammo[p.weapon]<=0)continue;
-   p.ammo[p.weapon]--;p.shots++;p.nextFire=t+w.cool;
-   const dx=Math.sin(i.yaw),dz=Math.cos(i.yaw);
+   p.ammo[p.weapon]--;p.shots++;p.nextFire=t+(p.bot?Math.max(950,w.cool):w.cool);
+   const aim=i.yaw+(p.bot?Math.sin(p.shots*2.4+p.x)*.10:0);const dx=Math.sin(aim),dz=Math.cos(aim);
    let distance=Math.min(w.range,...boxes.map(([a,b,h])=>rayBox(p.x,p.z,dx,dz,a,b,h))),target=null;
    for(const q of state.players){if(q===p||q.hp<=0)continue;const x=q.x-p.x,z=q.z-p.z,along=x*dx+z*dz,perp=x*x+z*z-along*along;if(along<=0||perp>.45*.45)continue;const entry=Math.max(0,along-Math.sqrt(Math.max(0,.45*.45-perp)));if(entry<distance){distance=entry;target=q;}}
    if(target&&target.team!==p.team)hits.push([target,p.weapon==="shotgun"?Math.round(w.damage*Math.max(.25,1-distance/w.range*.65)):w.damage]);

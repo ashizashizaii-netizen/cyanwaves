@@ -24,7 +24,7 @@ export class ArenaLobby extends DurableObject{
     const state=stored?JSON.parse(stored.data):{rooms:{}};
     if(input.op==="combat-ticket"){
      const room=Object.values(state.rooms).find(r=>r.phase==="matched"&&r.players.some(p=>p.actor===actor));
-     if(!room||Date.now()-room.matchedAt>600000||room.players.length!==room.capacity||room.players.some(p=>p.bot))return {status:409,body:{error:"Full human-only matches are supported in this combat preview."}};
+     if(!room||Date.now()-room.matchedAt>600000||room.players.length!==room.capacity||!room.players.some(p=>!p.bot))return {status:409,body:{error:"Match is not ready."}};
      return {status:200,body:{matchId:room.id},roster:room.players.map(({id,actor,team,bot})=>({id,actor,team,bot}))};
     }
     const result=transition(state,actor,input,Date.now(),code,()=>crypto.randomUUID());
