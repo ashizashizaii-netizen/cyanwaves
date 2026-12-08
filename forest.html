@@ -480,11 +480,12 @@ function setupBlueClips(rig){
     from:joints.map(()=>BABYLON.Quaternion.Identity()),
     a:BABYLON.Quaternion.Identity(),b:BABYLON.Quaternion.Identity(),target:BABYLON.Quaternion.Identity()};
 }
-function playBlueClip(now,mode,phase,recovery=0,resumeRun=false,stride=0){
+function playBlueClip(now,mode,phase,recovery=0,resumeMode='idle',stride=0){
   const state=blueMotion;
   const {clips,joints,width,a,b,target}=state;
   const {values,count}=clips[mode];
-  const resumeClip=resumeRun?clips.run:clips.idle;
+  const resumeClip=clips[resumeMode];
+  const keepsStride=mode==='attack'&&resumeMode!=='idle';
   const resumeFrame=stride*(resumeClip.count-1);
   const resumeIndex=Math.min(resumeClip.count-2,Math.floor(resumeFrame));
   const resumeFirst=resumeIndex*width;
@@ -514,7 +515,7 @@ function playBlueClip(now,mode,phase,recovery=0,resumeRun=false,stride=0){
     b.set(values[q],values[q+1],values[q+2],values[q+3]);
     BABYLON.Quaternion.SlerpToRef(a,b,t,target);
     // Keep the stride in the legs while the upper body performs the swing.
-    const blend=resumeRun&&i>=8?1:recovery;
+    const blend=keepsStride&&i>=8?1:recovery;
     if(blend>0){
       const p=resumeFirst+1+4*i,q=resumeSecond+1+4*i;
       a.set(resumeValues[p],resumeValues[p+1],resumeValues[p+2],resumeValues[p+3]);
@@ -538,13 +539,13 @@ function playBlueClip(now,mode,phase,recovery=0,resumeRun=false,stride=0){
         target.copyFrom(b).normalize();
       }
     }
-    BABYLON.Quaternion.SlerpToRef(state.from[i],target,mix,joint.rotationQuaternion);
+    BABYLON.Quaternion.SlerpToRef(state.from[i],target,keepsStride&&i>=8?1:mix,joint.rotationQuaternion);
   });
   const clipDip=BABYLON.Scalar.Lerp(values[first],values[second],t);
   const resumeDip=BABYLON.Scalar.Lerp(resumeValues[resumeFirst],resumeValues[resumeSecond],resumeFraction);
-  const dip=BABYLON.Scalar.Lerp(clipDip,resumeDip,recovery);
+  const dip=keepsStride?resumeDip:BABYLON.Scalar.Lerp(clipDip,resumeDip,recovery);
   const offset=mode==='death'?dip+.2:(dip+.2)*.58;
-  blueExplorerRig.body.position.y=BABYLON.Scalar.Lerp(state.bodyY,-.1+offset,mix);
+  blueExplorerRig.body.position.y=BABYLON.Scalar.Lerp(state.bodyY,-.1+offset,keepsStride?1:mix);
 }
 function updateBlueClip(now){
   if(!blueMotion)return;
@@ -558,11 +559,22 @@ function updateBlueClip(now){
     const hit=[.55,.58,.66][attackStyle];
     const contact=.52;
     const phase=attack<=hit?attack*contact/hit:contact+(attack-hit)*(1-contact)/(1-hit);
-    // Settle into the active stride when the player keeps sprinting.
-    const recovery=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((attack-.74)/.26));
-    const movingAttack=blueSprintInput&&blueTravelSpeed>.24;
-    blueSprintRecoveryUntil=movingAttack?now+400:0;
-    playBlueClip(now,'attack',phase,recovery,movingAttack,movingAttack?stride:0);
+    const movingAttack=blueTravelSpeed>.24;
+    const resumeMode=movingAttack?(blueSprintInput?'run':'walk'):'idle';
+    blueSprintRecoveryUntil=resumeMode==='run'?now+400:0;
+    if(movingAttack){
+      // Reuse the retargeted sword poses in reverse order for a backhand.
+      // Start and finish on the live gait, with the blade crossing on the hit.
+      const windup=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp(attack/.28));
+      const followThrough=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((attack-hit)/(1-hit)));
+      const backhandPhase=attack<=hit
+        ?BABYLON.Scalar.Lerp(.94,contact,attack/hit)
+        :BABYLON.Scalar.Lerp(contact,.16,followThrough);
+      playBlueClip(now,'attack',backhandPhase,1-windup*(1-followThrough),resumeMode,stride);
+    }else{
+      const recovery=BABYLON.Scalar.SmoothStep(0,1,BABYLON.Scalar.Clamp((attack-.74)/.26));
+      playBlueClip(now,'attack',phase,recovery);
+    }
   }else if(pickupTarget){
     playBlueClip(now,'pickup',1-(pickupUntil-now)/1000);
   }else if(elapsed('hit')<1){
