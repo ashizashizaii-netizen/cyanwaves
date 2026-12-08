@@ -1193,7 +1193,25 @@ function playAssetAnimation(groups,name){
   if(!chosen.isPlaying){chosen.start(name!=='attack');chosen.weight=1}
   chosen.speedRatio=name==='run'?1.25:name==='walk'?.95:name==='attack'?1.05:1;
 }
-async function prepareAnimals(){await Promise.all([0,1,2,3].map(async type=>{try{const url=animalAssets[type];const container=await BABYLON.SceneLoader.LoadAssetContainerAsync('',''+url,scene);animalTemplates.set(type,container);animalAssetStatus[type]='ready'}catch(err){animalAssetStatus[type]='fallback';console.warn('GLB animal fallback',type,err)}}))}
+async function prepareAnimals() {
+  const names = ['doe', 'bear', 'tiger', 'lion'];
+  await Promise.all(names.map(async (name, type) => {
+    for (const url of ['/api/forest/models/' + name + '.glb', animalAssets[type]]) {
+      try {
+        const container = await BABYLON.SceneLoader.LoadAssetContainerAsync('', url, scene);
+        animalTemplates.set(type, container);
+        animalAssetStatus[type] = 'ready';
+        for (const animal of enemies) {
+          if (animal.type === type) attachAnimalAsset(animal);
+        }
+        return;
+      } catch (err) {
+        console.warn('Forest model load failed', name, url, err);
+      }
+    }
+    animalAssetStatus[type] = 'fallback';
+  }));
+}
 function attachAnimalAsset(e){const container=animalTemplates.get(e.type);if(!container||e.importedModel)return;try{const instance=container.instantiateModelsToScene(n=>'forest-'+e.type+'-'+n,false,{doNotInstantiate:true});const root=new BABYLON.TransformNode('animal-visual',scene);root.parent=e.node;for(const node of instance.rootNodes){node.parent=root}const bounds=root.getChildMeshes().filter(m=>m.getTotalVertices()>0);if(!bounds.length){root.dispose();instance.animationGroups.forEach(g=>g.dispose());return}let min=new BABYLON.Vector3(Infinity,Infinity,Infinity),max=new BABYLON.Vector3(-Infinity,-Infinity,-Infinity);root.computeWorldMatrix(true);for(const mesh of bounds){mesh.computeWorldMatrix(true);const box=mesh.getBoundingInfo().boundingBox;min=BABYLON.Vector3.Minimize(min,box.minimumWorld);max=BABYLON.Vector3.Maximize(max,box.maximumWorld)}const height=Math.max(.01,max.y-min.y);root.scaling.scaleInPlace((e.type===0?1.75:2.0)/height);// Bounding boxes above are in WORLD coordinates (including terrain height).
 // Offset the GLB in its parent-local coordinates, never subtract terrain twice.
 root.position.y=-(min.y-e.node.getAbsolutePosition().y)*((e.type===0?1.75:2.0)/height)+.018;e.node.getChildMeshes().forEach(m=>{if(!m.isDescendantOf(root))m.setEnabled(false)});e.importedModel=root;e.visualRestY=root.position.y;e.importedAnimation=instance.animationGroups;e.lastAnimation=null;playAssetAnimation(instance.animationGroups,'idle')}catch(err){console.warn('GLB animal attachment failed',err)}}
@@ -1636,5 +1654,5 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
  syncAnimalAnimationSpeed(e,mode,dt);
 }
 resolveAnimalCrowding();for(const e of enemies)snapAnimalToTerrain(e);resolveForestCollision(player.position,.46);player.position.y=stairHeight(player.position.x,player.position.z)??terrainHeight(player.position.x,player.position.z);for(let i=orangeParticles.length-1;i>=0;i--){const p=orangeParticles[i];p.life-=dt;p.velocity.y-=dt*9;p.mesh.position.addInPlace(p.velocity.scale(dt));p.mesh.scaling.scaleInPlace(Math.max(.6,1-dt*2));if(p.life<=0){p.mesh.dispose();orangeParticles.splice(i,1)}}}const aimedAt=getAimedAnimal();$('aimCrosshair').classList.toggle('ready',!!aimedAt&&BABYLON.Vector3.Distance(player.position,aimedAt.node.position)<=swordReach(aimedAt));scene.render()});(scene.onAfterAnimationsObservable||scene.onBeforeRenderObservable).add(()=>{const now=performance.now();updateBlueClip(now);animateSwordBones(now)});
-window.addEventListener('resize',()=>engine.resize());reset();let loadingFinished=false;const finishLoading=()=>{if(loadingFinished)return;loadingFinished=true;$('loadingBar').style.width='100%';$('loadingText').textContent='Ready';setTimeout(()=>{$('loadingScreen').style.display='none'},350)};$('loadingBar').style.width='55%';$('loadingText').textContent='Loading characters and animals...';Promise.allSettled([prepareExplorer(),prepareAnimals().then(()=>{for(const e of enemies)attachAnimalAsset(e)})]).then(finishLoading);setTimeout(()=>{if(!loadingFinished){$('loadingText').textContent='Starting with available models...';finishLoading()}},9000)})();
+window.addEventListener('resize',()=>engine.resize());reset();let loadingFinished=false;const finishLoading=()=>{if(loadingFinished)return;loadingFinished=true;$('loadingBar').style.width='100%';$('loadingText').textContent='Ready';setTimeout(()=>{$('loadingScreen').style.display='none'},350)};$('loadingBar').style.width='55%';$('loadingText').textContent='Loading characters and animals...';Promise.allSettled([prepareExplorer(),prepareAnimals()]).then(finishLoading);setTimeout(()=>{if(!loadingFinished){$('loadingText').textContent='Starting with available models...';finishLoading()}},9000)})();
 </script><script src="/presence.js" defer></script></body></html>
