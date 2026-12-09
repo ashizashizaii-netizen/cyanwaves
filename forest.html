@@ -1673,6 +1673,11 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
      mode=e.mode||'walk';speed=mode==='idle'?0:.75;
    }
  }
+ if(engage && mode==='run' && !e.attackActive && speed>0){
+   // Each animal has its own burst and recovery rhythm, even at steady player speed.
+   e.pacePhase=((e.pacePhase ?? (e.phase % (2*Math.PI)))+dt*[1.9,1.2,2.1,1.65][e.type])%(2*Math.PI);
+   speed*=1+[.15,.12,.22,.18][e.type]*Math.sin(e.pacePhase);
+ }
  if(e.attackActive){speed=0;mode='attack'}
  updateAnimalAttack(e,dt,dist);
  e.speed=BABYLON.Scalar.Lerp(e.speed,speed,Math.min(1,dt*4));
