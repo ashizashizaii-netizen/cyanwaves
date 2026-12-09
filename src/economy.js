@@ -1,7 +1,9 @@
 const catalog=Object.freeze([
  {id:"badge-founder",category:"badge",name:"Dream Badge",price:120,mark:"✦",available:true},
  {id:"banner-midnight",category:"banner",name:"Midnight Banner",price:300,mark:"◆",available:true},
- {id:"pose-victory",category:"pose",name:"Victory Pose",price:300,mark:"★",available:false},
+ {id:"pose-victory",category:"emote",name:"Victory Pose",price:300,mark:"★",available:false,preview:"victory"},
+ {id:"emote-wave",category:"emote",name:"Wave",price:300,mark:"✋",available:false,preview:"wave"},
+ {id:"emote-dance",category:"emote",name:"Dance",price:300,mark:"♫",available:false,preview:"dance"},
  {id:"outfit-street",category:"outfit",name:"Street Outfit",price:600,mark:"▣",available:false}
 ]);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
