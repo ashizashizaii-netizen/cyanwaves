@@ -1,9 +1,9 @@
 // Server-authoritative arena combat and vertical movement. Speeds match the existing animation clips.
-import { arenaObstacles, arenaPositionClear, spawnSlots } from '../arena-layout.js';
+import { arenaLayoutVersion, arenaObstacles, arenaPositionClear, fighterRadius, nearestClearArenaPosition, spawnSlots } from '../arena-layout.js';
 
 export function createCombat(players, now) {
  const slots={Blue:0,Red:0};
- return {time:now,startedAt:now,winner:null,players:players.map(p=>{
+ return {time:now,startedAt:now,winner:null,arenaLayoutVersion,players:players.map(p=>{
  const {x,z,yaw}=spawnSlots[p.team][slots[p.team]++];
  return {id:p.id,team:p.team,bot:!!p.bot,x,z,hp:100,y:1,vy:0,motion:'ground',motionTime:0,crouch:false,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw,sprint:false,ads:false,pitch:0,crouch:false,fire:false,reload:false,at:now}};
  })};
@@ -25,6 +25,17 @@ export function advanceCombat(state,now) {
  const clear=arenaPositionClear;
  const rayBox=(x,z,dx,dz,a,b,h)=>{let lo=0,hi=Infinity;for(const [v,d,c] of [[x,dx,a],[z,dz,b]]){if(Math.abs(d)<1e-9){if(Math.abs(v-c)>h)return Infinity;continue;}let l=(c-h-v)/d,r=(c+h-v)/d;if(l>r)[l,r]=[r,l];lo=Math.max(lo,l);hi=Math.min(hi,r);if(hi<lo)return Infinity;}return lo;};
  if(!Number.isFinite(now)||now<=state.time||state.winner)return;
+ if(state.arenaLayoutVersion!==arenaLayoutVersion){
+  let needsRelocation=false;
+  for(const p of state.players){
+   if(p.hp<=0||clear(p.x,p.z))continue;
+   const safe=nearestClearArenaPosition(p.x,p.z,(x,z)=>!state.players.some(q=>
+    q!==p&&q.hp>0&&Math.hypot(x-q.x,z-q.z)<2*fighterRadius));
+   if(safe)[p.x,p.z]=safe;
+   else needsRelocation=true;
+  }
+  if(!needsRelocation)state.arenaLayoutVersion=arenaLayoutVersion;
+ }
  if(now-state.time>500)state.time=now-500;
  while(state.time<now&&!state.winner){
   const dt=Math.min(50,now-state.time);state.time+=dt;const t=state.time;
@@ -121,7 +132,7 @@ export function advanceMatch(state,roster,now){
   if(now<state.nextRoundAt)return;
   const previous=state.players, next=createCombat(roster,now);
   for(const p of next.players){const old=previous.find(q=>q.id===p.id);if(old){p.input.seq=old.input.seq;p.weapon=old.weapon;if(old.forfeited){p.hp=0;p.forfeited=true;}}}
-  state.players=next.players;state.time=now;state.round++;state.roundWinner=null;
+  state.players=next.players;state.arenaLayoutVersion=next.arenaLayoutVersion;state.time=now;state.round++;state.roundWinner=null;
   state.roundFinishedAt=null;state.nextRoundAt=null;state.roundEndsAt=now+ROUND_MS;
   return;
  }
