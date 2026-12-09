@@ -24,7 +24,7 @@ export function transition(state, actor, input, now, makeCode, makeId) {
  if(op==="status")return ok(room);
  if(["random","host","join"].includes(op)){
   if(room)return err("Leave your current match first.",409);
-  let name=typeof input.name==="string"?input.name.trim().replace(/\s+/g," ").slice(0,24):"";
+  let name=typeof input.name==="string"?[...input.name.normalize("NFC").trim().replace(/\s+/g," ")].slice(0,30).join(""):"";
   if(!name||/[\u0000-\u001f\u007f<>]/.test(name))name="Player";
   if(op==="join"){
    const code=typeof input.code==="string"?input.code.trim().toUpperCase():"";

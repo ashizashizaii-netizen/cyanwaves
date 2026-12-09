@@ -43,13 +43,10 @@ body{color:#f7f3ff;background:radial-gradient(ellipse at 50% -18%,#382050 0,#141
 .lb-own{margin:21px 0 8px;padding:19px 20px;border:1px solid #744c99;border-radius:19px;background:linear-gradient(125deg,#2e1844,#181522)}
 .lb-own-label{font-size:11px;font-weight:800;letter-spacing:.12em;color:#c8a4f3;text-transform:uppercase}
 .lb-own-value{margin-top:7px;font-size:17px;font-weight:850}
-.lb-nameform{margin:12px 0 0;display:flex;gap:9px}
-.lb-nameform input{background:#0e0d15;color:white;border:1px solid #665475;border-radius:12px;padding:12px;min-width:0;flex:1;font:500 14px Inter,system-ui}
-.lb-nameform button{background:#8234c4;color:white;border:0;padding:0 18px;border-radius:12px;font:800 12px Inter,system-ui;cursor:pointer}
 .lb-note{font-size:12px;color:#9f97ae;line-height:1.6;margin:14px 2px}
 .lb-toast{color:#f3d4ff;font-size:12px;min-height:20px;margin:8px 0}
 .bottom-nav .active{color:white}
-@media(max-width:600px){.lb-shell{padding-top:92px}.lb-top{align-items:start}.lb-title{font-size:40px}.lb-refresh{padding:10px 12px}.lb-feature{padding:19px 12px}.lb-podium{gap:6px;margin-top:22px;min-height:168px}.lb-champion{padding:12px 4px;min-height:114px}.lb-champion.first{min-height:164px}.lb-champion.second{min-height:134px}.lb-row{padding:15px 13px;grid-template-columns:33px 1fr auto;gap:9px}.lb-score{font-size:13px}.lb-nameform button{padding:0 13px}}
+@media(max-width:600px){.lb-shell{padding-top:92px}.lb-top{align-items:start}.lb-title{font-size:40px}.lb-refresh{padding:10px 12px}.lb-feature{padding:19px 12px}.lb-podium{gap:6px;margin-top:22px;min-height:168px}.lb-champion{padding:12px 4px;min-height:114px}.lb-champion.first{min-height:164px}.lb-champion.second{min-height:134px}.lb-row{padding:15px 13px;grid-template-columns:33px 1fr auto;gap:9px}.lb-score{font-size:13px}}
 
 /* Small premium live-browser counter, placed above the podium. */
 
@@ -110,20 +107,18 @@ body{color:#f7f3ff;background:radial-gradient(ellipse at 50% -18%,#382050 0,#141
  <section class="lb-feature" aria-labelledby="leaders-heading"><div class="lb-feature-head"><span id="leaders-heading">★ Top Survivors</span><span class="lb-season">ALL TIME</span></div><div class="lb-podium" id="podium"><div class="lb-empty">Loading rankings...</div></div></section>
  <h2 class="lb-section-title">Top 50 Players</h2><div class="lb-rows" id="ranking"><div class="lb-status">Loading real player scores...</div></div>
  <section class="lb-own" aria-label="Your leaderboard standing">
-  <div class="lb-own-label">Your Ranking</div><div class="lb-own-value" id="own">Register a player name to track your rank.</div>
-  <form class="lb-nameform" id="nameForm"><input id="playerName" maxlength="30" placeholder="Your display name" aria-label="Your leaderboard name" required><button type="submit">Save Name</button></form>
+  <div class="lb-own-label">Your Ranking</div><div class="lb-own-value" id="own">Loading your ranking…</div>
+  <p><a href="/profile-edit">Edit display name</a></p>
   <div class="lb-toast" id="toast" role="status" aria-live="polite"></div>
  </section>
  <p class="lb-note">Deer +35 · Bear +70 · Tiger +110 · Lion +160. Ranking counts all earned kill points, even if you spend points continuing. Guest rankings belong to this browser; Google account sync is not enabled.</p>
 </main>
 <nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/messages"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a9 9 0 0 1-9 9 9 9 0 0 1-4-.9L3 21l1.4-4.7A9 9 0 1 1 21 11.5Z"/></svg></span>Messages</a><a href="/leaderboard" class="active" aria-current="page"><span aria-hidden="true">♛</span>Leaderboard</a><a href="/profile"><span aria-hidden="true">♙</span>Profile</a></nav>
+<script src="/player-identity.js?v=1"></script>
 <script>
 const $=id=>document.getElementById(id);
 const nf=new Intl.NumberFormat('en-IN');
-const tokenKey='dreamGamesLeaderboardToken',nameKey='dreamGamesPlayerName';
-let currentToken=localStorage.getItem(tokenKey)||'',busy=false;
-const initialName=localStorage.getItem(nameKey)||sessionStorage.getItem('dreamshow.guestName')||'';
-$('playerName').value=initialName;
+const tokenKey='dreamGamesLeaderboardToken';
 const showMessage=t=>{$('toast').textContent=t};
 function node(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=String(text);return e}
 async function api(path,data){
@@ -156,12 +151,16 @@ function renderRows(players){
  }
 }
 async function updateMine(){
- if(!currentToken)return;
  try{
-  const data=await api('me',{token:currentToken});
-  const p=data.player;
-  $('own').textContent=p.rank?'#'+p.rank+' · '+p.name+' · '+nf.format(p.points)+' pts':' '+p.name+' · 0 pts · Play to earn your first rank';
- }catch(e){$('own').textContent='Save your player name to start a ranking'}
+  const identity=await window.dreamPlayer.current();
+  const token=identity.accountId?null:localStorage.getItem(tokenKey);
+  if(!identity.accountId&&!token){
+   $('own').textContent=identity.name?identity.name+' · Play Forest Survival to earn a rank':'Set a display name and play Forest Survival to earn a rank.';
+   return;
+  }
+  const {player}=await api('me',{token});
+  $('own').textContent=player.rank?'#'+player.rank+' · '+player.name+' · '+nf.format(player.points)+' pts':player.name+' · Play Forest Survival to earn a rank';
+ }catch(e){$('own').textContent='Your ranking is temporarily unavailable.'}
 }
 async function refreshBoard(){
  try{
@@ -175,24 +174,7 @@ async function refreshBoard(){
   showMessage('Scores will appear when the leaderboard service is deployed.');
  }
 }
-async function join(name,silent=false){
- if(busy)return;
- busy=true;
- try{
-  const data=await api('session',{name,token:currentToken||null});
-  currentToken=data.token;
-  localStorage.setItem(tokenKey,currentToken);
-  localStorage.setItem(nameKey,name);
-  $('playerName').value=name;
-  if(!silent)showMessage('Player name saved.');
-  await updateMine();
- }catch(e){showMessage(e.message)}
- finally{busy=false}
-}
-$('nameForm').addEventListener('submit',async e=>{e.preventDefault();const name=$('playerName').value.trim();if(!name)return;await join(name)});
 $('refresh').addEventListener('click',refreshBoard);
-
-if(initialName)join(initialName,true);
 refreshBoard();setInterval(()=>{if(!document.hidden)refreshBoard()},30000);
 </script>
 <script src="/presence.js" defer></script>

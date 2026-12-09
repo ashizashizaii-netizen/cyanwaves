@@ -68,7 +68,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #d99aff;outline-offse
 <form class="guest-form" id="guest-form" hidden>
 <h2>What's your name?</h2>
 <label for="guest-name">Enter your name to continue</label>
-<input class="name-input" id="guest-name" name="guestName" type="text" maxlength="40" autocomplete="nickname" placeholder="Your name" required>
+<input class="name-input" id="guest-name" name="guestName" type="text" maxlength="60" autocomplete="nickname" placeholder="Your name" required>
 <button class="name-submit" type="submit">Continue</button>
 <button class="back-button" type="button" id="back-button">← Back</button>
 </form>
@@ -88,7 +88,34 @@ window.addEventListener('hashchange',syncView);
 syncView();
 if(new URLSearchParams(location.search).has('google')){notification.textContent='Google sign-in did not complete. Please try again.';notification.hidden=false;}
 document.getElementById('google-button').addEventListener('click',()=>{location.assign('/auth/google');});
-guestForm.addEventListener('submit',event=>{event.preventDefault();const name=guestName.value.replace(/\s+/g,' ').trim();if(!name){guestName.focus();return;}try{sessionStorage.setItem('dreamshow.guestName',name);const prior=localStorage.getItem('dreamGamesPlayerName');if(prior&&prior!==name){localStorage.removeItem('dreamGamesLeaderboardToken');localStorage.removeItem('dreamGamesPendingKillsV1');}localStorage.setItem('dreamGamesPlayerName',name);}catch{notification.textContent='Please allow browser session storage to continue as a guest.';notification.hidden=false;return;}location.assign('/home');});
+guestForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const name=guestName.value.normalize('NFC').replace(/\s+/gu,' ').trim();
+ if(!name||[...name].length>30||/[<>\u0000-\u001f\u007f]/u.test(name)){
+  notification.textContent='Enter a valid display name of 1–30 characters.';
+  notification.hidden=false;
+  guestName.focus();
+  return;
+ }
+ const submit=guestForm.querySelector('[type="submit"]');
+ submit.disabled=true;
+ try{
+  const response=await fetch('/api/auth/logout',{method:'POST'});
+  if(!response.ok&&response.status!==401)throw new Error('Could not switch to guest. Try again.');
+  const prior=localStorage.getItem('dreamGamesPlayerName');
+  if(prior&&prior!==name){
+   localStorage.removeItem('dreamGamesLeaderboardToken');
+   localStorage.removeItem('dreamGamesPendingKillsV1');
+   localStorage.removeItem('dreamGamesGuestProfileV1');
+  }
+  localStorage.setItem('dreamGamesPlayerName',name);
+  sessionStorage.setItem('dreamshow.guestName',name);
+  location.assign('/home');
+ }catch(error){
+  notification.textContent=error.message||'Could not continue as guest. Try again.';
+  notification.hidden=false;
+ }finally{submit.disabled=false;}
+});
 </script>
 <script src="/presence.js" defer></script>
 </body>

@@ -45,6 +45,10 @@ export function messagesStore(storage, data) {
     });
     return fail("Invalid moderation action", 400);
   }
+  if (op === "rename") {
+    sql.exec("UPDATE message_users SET name=? WHERE id=?", name, actor);
+    return reply({ok:true});
+  }
   if (one("SELECT name FROM message_users WHERE id=?", actor)?.name !== name) {
     sql.exec("INSERT INTO message_users VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name", actor, name);
   }

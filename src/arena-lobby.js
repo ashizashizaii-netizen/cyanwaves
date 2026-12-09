@@ -2,13 +2,21 @@ import { DurableObject } from "cloudflare:workers";
 import { transition } from "./arena-lobby-state.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");
-export async function arenaLobby(request,env){
+export async function arenaLobby(request,env,playerIdentity){
  if(request.method!=="POST")return json({error:"Method not allowed"},405);
  if(request.headers.get("Origin")!==new URL(request.url).origin)return json({error:"Cross-origin request rejected"},403);
  if(!/^Bearer [a-f0-9]{64}$/.test(request.headers.get("Authorization")||""))return json({error:"Invalid player session"},401);
  if(!(request.headers.get("Content-Type")||"").includes("application/json"))return json({error:"JSON required"},415);
  if(!env.ARENA_LOBBY)return json({error:"Lobby service unavailable"},503);
- const body=await request.text();if(body.length>1024)return json({error:"Request too large"},413);
+ const raw=await request.text();if(raw.length>1024)return json({error:"Request too large"},413);
+ let input;
+ try{input=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
+ if(!input||typeof input!=="object"||Array.isArray(input))return json({error:"Invalid request"},400);
+ if(["random","host","join"].includes(input.op)){
+  try{const identity=await playerIdentity();if(identity)input.name=identity.name;}
+  catch{return json({error:"Account verification failed"},503);}
+ }
+ const body=JSON.stringify(input);
  return env.ARENA_LOBBY.get(env.ARENA_LOBBY.idFromName("arena-lobby-preview-v1")).fetch("https://internal/lobby",{method:"POST",headers:{"Authorization":request.headers.get("Authorization"),"Content-Type":"application/json"},body});
 }
 export class ArenaLobby extends DurableObject{

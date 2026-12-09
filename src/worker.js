@@ -27,6 +27,8 @@ export class LeaderboardStore extends DurableObject {
   // Permanent unique browser count begins when this feature is deployed.
   // A returning browser contributes only once; no IP addresses are stored.
   this.sql.exec("CREATE TABLE IF NOT EXISTS unique_visitors (visitor_id TEXT PRIMARY KEY,first_seen_ms INTEGER NOT NULL)");
+  this.sql.exec("CREATE TABLE IF NOT EXISTS social_rank_links(public_id TEXT PRIMARY KEY,token TEXT NOT NULL UNIQUE)");
+  this.sql.exec("CREATE TABLE IF NOT EXISTS google_rank_players(token TEXT PRIMARY KEY)");
   this.lastPresenceCleanup=0;
  }
  async fetch(request){
@@ -38,7 +40,6 @@ export class LeaderboardStore extends DurableObject {
    if(path==="/internal/social-ranking"){
     const data=await request.json(),id=data.publicId;
     if(!/^[a-f0-9]{24}$/.test(id||""))return boardJson({error:"Invalid public ID"},400);
-    this.sql.exec("CREATE TABLE IF NOT EXISTS social_rank_links(public_id TEXT PRIMARY KEY,token TEXT NOT NULL UNIQUE)");
     if(data.op==="link"){
       if(!validToken(data.token))return boardJson({error:"Invalid player session"},400);
       if(!this.sql.exec("SELECT 1 FROM players WHERE token=?",data.token).toArray().length)return boardJson({error:"Player not found"},404);
@@ -46,6 +47,14 @@ export class LeaderboardStore extends DurableObject {
       const bound=this.sql.exec("SELECT public_id FROM social_rank_links WHERE token=?",data.token).toArray()[0];
       if((own&&own.token!==data.token)||(bound&&bound.public_id!==id))return boardJson({error:"Game score already linked to another profile or session"},409);
       this.sql.exec("INSERT OR IGNORE INTO social_rank_links(public_id,token) VALUES(?,?)",id,data.token);
+    }else if(data.op==="rename"){
+      const name=boardName(data.name);
+      if(!name)return boardJson({error:"Invalid name"},400);
+      this.authStorage.transactionSync(()=>{
+        this.sql.exec("INSERT OR IGNORE INTO google_rank_players(token) SELECT token FROM social_rank_links WHERE public_id=?",id);
+        this.sql.exec("UPDATE players SET name=? WHERE token=(SELECT token FROM social_rank_links WHERE public_id=?)",name,id);
+      });
+      return boardJson({ok:true});
     }else if(data.op!=="read")return boardJson({error:"Invalid operation"},400);
     const p=this.sql.exec("SELECT p.token,p.points,p.kills,p.created_ms FROM social_rank_links l JOIN players p ON p.token=l.token WHERE l.public_id=?",id).toArray()[0];
     if(!p)return boardJson({gameStats:{linked:false,points:null,kills:null,rank:null}});
@@ -174,7 +183,8 @@ export class LeaderboardStore extends DurableObject {
       }
       const profile=await this.authStorage.get(key);
       if(data.chatIdentity===true&&request.method==="POST")return boardJson({chatId:user.sub,name:boardName(profile?.name)||boardName([...user.name].slice(0,30).join(""))||"Player",about:profile?.about||"",photo:profile?.photo||""});
-      return boardJson({profile:profile||{name:[...user.name].slice(0,30).join(""),about:"",photo:""},email:user.email});
+      const fallback={name:boardName([...user.name].slice(0,30).join(""))||"Player",about:"",photo:""};
+      return boardJson({profile:profile||fallback,email:user.email,...(request.method==="PATCH"?{chatId:user.sub}:{})});
     }
     if(request.method==="DELETE"){
       await this.authStorage.delete("auth:"+data.session);
@@ -218,13 +228,43 @@ export class LeaderboardStore extends DurableObject {
    const raw=await request.text();
    if(raw.length>2500)return boardJson({error:"Request too large"},413);
    let data;try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}
-   const token=validToken(data?.token)?data.token:null;
+   if(!data||typeof data!=="object"||Array.isArray(data))return boardJson({error:"Invalid request"},400);
+   const accountId=request.headers.get("X-Dream-Account");
+   const accountName=accountId?boardName(decodeURIComponent(request.headers.get("X-Dream-Name")||"")):null;
+   if(path==="/api/leaderboard/kill"){
+    const {animal,eventId}=data;
+    if(!Number.isInteger(animal)||animal<0||animal>=SCORE_BY_ANIMAL.length||typeof eventId!=="string"||!/^[a-zA-Z0-9_-]{12,90}$/.test(eventId))return boardJson({error:"Invalid kill event"},400);
+   }
+   let token=validToken(data?.token)?data.token:null;
+   if(accountId){
+    if(!/^[a-f0-9]{24}$/.test(accountId)||!accountName)return boardJson({error:"Invalid player identity"},400);
+    if(path==="/api/leaderboard/kill"&&data?.accountId!==accountId)return boardJson({error:"Player account changed"},409);
+    token=this.authStorage.transactionSync(()=>{
+     let id=this.sql.exec("SELECT token FROM social_rank_links WHERE public_id=?",accountId).toArray()[0]?.token;
+     if(!id&&path!=="/api/leaderboard/me"){
+      id=crypto.randomUUID();
+      this.sql.exec("INSERT INTO players(token,name,created_ms) VALUES(?,?,?)",id,accountName,Date.now());
+      this.sql.exec("INSERT INTO social_rank_links(public_id,token) VALUES(?,?)",accountId,id);
+     }
+     if(id){
+      this.sql.exec("INSERT OR IGNORE INTO google_rank_players(token) VALUES(?)",id);
+      this.sql.exec("UPDATE players SET name=? WHERE token=? AND name<>?",accountName,id,accountName);
+     }
+     return id;
+    });
+    if(!token)return boardJson({player:{name:accountName,points:0,kills:0,rank:null}});
+   }else{
+    if(data?.accountId)return boardJson({error:"Sign in to the original account to sync this score"},401);
+    if(token&&this.sql.exec("SELECT 1 FROM google_rank_players WHERE token=?",token).toArray().length)token=null;
+   }
    if(path==="/api/leaderboard/session"){
-    const name=boardName(data?.name);if(!name)return boardJson({error:"Name must be 1–30 characters"},400);
+    const name=accountName||boardName(data?.name);
+    if(!name)return boardJson({error:"Name must be 1–30 characters"},400);
+    if(accountId)return boardJson({accountId});
     const old=token?this.sql.exec("SELECT token FROM players WHERE token=?",token).toArray()[0]:null;
     const id=old?token:crypto.randomUUID();
     if(old)this.sql.exec("UPDATE players SET name=? WHERE token=?",name,id);
-    else this.sql.exec("INSERT INTO players(token,name,points,kills,created_ms,last_award_ms) VALUES(?,?,0,0,?,0)",id,name,Date.now());
+    else this.sql.exec("INSERT INTO players(token,name,created_ms) VALUES(?,?,?)",id,name,Date.now());
     const player=this.sql.exec("SELECT name,points,kills FROM players WHERE token=?",id).one();
     return boardJson({token:id,player});
    }
@@ -235,7 +275,6 @@ export class LeaderboardStore extends DurableObject {
     return boardJson({player:{name:p.name,points:p.points,kills:p.kills,rank:p.points?rank:null}});
    }
    const {animal,eventId}=data;
-   if(!Number.isInteger(animal)||animal<0||animal>=SCORE_BY_ANIMAL.length||typeof eventId!=="string"||!/^[a-zA-Z0-9_-]{12,90}$/.test(eventId))return boardJson({error:"Invalid kill event"},400);
    if(this.sql.exec("SELECT 1 FROM awarded_kills WHERE token=? AND event_id=?",token,eventId).toArray().length)
     return boardJson({ok:true,duplicate:true,points:p.points,kills:p.kills});
    const now=Date.now();
@@ -366,6 +405,27 @@ async function googleAuth(request,env,url){
 
 
 async function chatHash(value){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,"0")).join("");}
+async function playerIdentity(request,env){
+ const session=cookie(request,"__Host-dream_session");
+ if(!/^[a-f0-9]{64}$/.test(session||""))return null;
+ const store=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
+ const res=await store.fetch("https://internal/auth-session",{method:"POST",body:JSON.stringify({session,profileRead:true,chatIdentity:true})});
+ if(res.status===401)return null;
+ if(!res.ok)throw Error("Account verification failed");
+ const user=await res.json();
+ const actor=await chatHash("google:"+user.chatId);
+ return {actor,accountId:actor.slice(0,24),name:user.name};
+}
+async function updatePublicName(env,chatId,profile){
+ const actor=await chatHash("google:"+chatId);
+ const post=(store,path,data)=>env.LEADERBOARD.get(env.LEADERBOARD.idFromName(store)).fetch("https://internal"+path,{method:"POST",body:JSON.stringify(data)});
+ const results=await Promise.allSettled([
+  post("forest-survival-global-v1","/internal/social-ranking",{op:"rename",publicId:actor.slice(0,24),name:profile.name}),
+  post("dream-message-center-v1","/message-center",{op:"rename",actor:actor.slice(0,24),name:profile.name}),
+  post("dream-public-chat-v1","/public-chat",{op:"profile-sync",actor,...profile})
+ ]);
+ return results.every(result=>result.status==="fulfilled"&&result.value.ok);
+}
 async function publicChat(request,env,url){
  if(!env.LEADERBOARD)return boardJson({error:"Chat unavailable"},503);
  const method=request.method,admin=url.pathname.endsWith("/moderate");
@@ -375,13 +435,13 @@ async function publicChat(request,env,url){
  if(method==="POST"){if(!(request.headers.get("Content-Type")||"").includes("application/json"))return boardJson({error:"JSON required"},415);const raw=await request.text();if(raw.length>100000)return boardJson({error:"Request too large"},413);try{data=JSON.parse(raw)}catch{return boardJson({error:"Invalid JSON"},400)}if(!data||typeof data!=="object")return boardJson({error:"Invalid request"},400);}
  let guest=cookie(request,"__Host-dream_chat"),fresh=false;
  if(!/^[a-f0-9]{64}$/.test(guest||"")){if(method!=="GET"&&!admin)return boardJson({error:"Open chat first"},401);guest=randomAuth();fresh=true;}
- let actor=await chatHash("guest:"+guest),name=data.name,about=data.about,photo=data.photo;
+ let actor=await chatHash("guest:"+guest),name=data.name,about=data.about,photo=data.photo,signedIn=false;
  if(admin){if(!env.CHAT_ADMIN_SECRET||request.headers.get("Authorization")!=="Bearer "+env.CHAT_ADMIN_SECRET)return boardJson({error:"Forbidden"},403);return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({actor,op:"moderate",action:data.action,id:data.id})});}
  const session=cookie(request,"__Host-dream_session");
  if(session&&/^[a-f0-9]{64}$/.test(session)){
   const auth=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
   const res=await auth.fetch("https://internal/auth-session",{method:"POST",body:JSON.stringify({session,chatIdentity:true,profileRead:true})});
-  if(res.ok){const user=await res.json();if(user.chatId){actor=await chatHash("google:"+user.chatId);name=user.name;about=user.about;photo=user.photo;}}
+  if(res.ok){const user=await res.json();if(user.chatId){signedIn=true;actor=await chatHash("google:"+user.chatId);name=user.name;about=user.about;photo=user.photo;}}
   else if(res.status!==401)return boardJson({error:"Account verification failed"},503);
  }
  const ip=request.headers.get("CF-Connecting-IP");
@@ -392,7 +452,7 @@ async function publicChat(request,env,url){
  let result=response;
  const ranking=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1"));
  const ownId=actor.slice(0,24);
- if(response.ok&&["send","profile-sync"].includes(op)&&validToken(data.leaderboardToken)){
+ if(!signedIn&&response.ok&&["send","profile-sync"].includes(op)&&validToken(data.leaderboardToken)){
   try{
    const linked=await ranking.fetch("https://internal/internal/social-ranking",{method:"POST",body:JSON.stringify({op:"link",publicId:ownId,token:data.leaderboardToken})});
    if(!linked.ok&&op==="profile-sync"){const out=await linked.json().catch(()=>({}));result=boardJson({ok:true,rankLinkError:out.error||"Unable to link game statistics"});}
@@ -486,7 +546,7 @@ export default {
     const url = new URL(request.url);
     const modelSource = forestModelSources.get(url.pathname);
     if (modelSource) return serveForestModel(request, modelSource);
-    if(url.pathname === "/api/arena/lobby") return arenaLobby(request,env);
+    if(url.pathname === "/api/arena/lobby") return arenaLobby(request,env,()=>playerIdentity(request,env));
     if(url.pathname === "/api/arena/combat") return arenaCombat(request,env);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
     if(["/api/messages","/api/messages/moderate"].includes(url.pathname))return messageCenter(request,env,url);
@@ -518,7 +578,20 @@ export default {
       // Internal requests carry JSON; use PATCH for updates and a separate internal method for reads.
       const res=await store.fetch("https://internal/auth-session",{method:logout?"DELETE":method==="PUT"?"PATCH":"POST",body:JSON.stringify({ ...data,session,profileRead:method==="GET"})});
       if(logout&&res.ok){const h=new Headers(res.headers);h.append("Set-Cookie",authCookie("__Host-dream_session","",0));return new Response(res.body,{status:res.status,headers:h});}
+      if(method==="PUT"&&res.ok){
+        const {profile,email,chatId}=await res.json();
+        const synced=await updatePublicName(env,chatId,profile);
+        return boardJson({profile,email,synced});
+      }
       return res;
+    }
+    if(url.pathname==="/api/player"){
+      if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
+      if(!env.LEADERBOARD)return boardJson({error:"Account verification unavailable"},503);
+      try{
+        const identity=await playerIdentity(request,env);
+        return boardJson({player:identity?{name:identity.name,accountId:identity.accountId}:null});
+      }catch{return boardJson({error:"Account verification failed"},503);}
     }
     if (url.pathname === "/api/auth/status") {
       if (request.method !== "GET") return new Response("Method not allowed", {status:405});
@@ -545,7 +618,20 @@ export default {
     }
     if (url.pathname === "/api/presence" || url.pathname.startsWith("/api/leaderboard/")) {
       if (!env.LEADERBOARD) return boardJson({error:"Leaderboard storage not configured"},503);
-      return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1")).fetch(request);
+      const ranking=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1"));
+      const headers=new Headers(request.headers);
+      headers.delete("X-Dream-Account");
+      headers.delete("X-Dream-Name");
+      if(request.method==="POST"&&url.pathname.startsWith("/api/leaderboard/")){
+        try{
+          const identity=await playerIdentity(request,env);
+          if(identity){
+            headers.set("X-Dream-Account",identity.accountId);
+            headers.set("X-Dream-Name",encodeURIComponent(identity.name));
+          }
+        }catch{return boardJson({error:"Account verification failed"},503);}
+      }
+      return ranking.fetch(new Request(request,{headers}));
     }
     if (url.pathname === "/") return Response.redirect(new URL("/login", url).href, 302);
     if (url.pathname === "/home" || url.pathname === "/home/") {

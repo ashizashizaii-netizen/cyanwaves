@@ -128,7 +128,7 @@ get("moderation").onclick = openModeration;
 function searchDialog(title, action) {
   const form = create("form");
   const query = create("input");
-  query.placeholder = "Username or user ID";
+  query.placeholder = "Display name or user ID";
   query.setAttribute("aria-label", query.placeholder);
   query.required = true;
   const results = create("div");
