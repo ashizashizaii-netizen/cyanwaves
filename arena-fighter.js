@@ -101,12 +101,12 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  }else S('zip'+side,body,side*.119,.29,.19,.012,.40,.012,seam,'box');
  S('jacketPocket'+side,body,side*.155,.16,detailed?.109:.156,.093,.023,.025,seam,'box',0,detailed?side*.56:0,side*.35);
  if(detailed){
-  S('collar'+side,body,side*.082,.512,.146,.078,.119,.025,P.trim,'sphere',-.18,0,-side*.45);
+  S('collar'+side,body,side*.082,.512,.123,.070,.104,.015,P.trim,'sphere',-.44,0,-side*.45);
   S('pocketWelt'+side,body,side*.155,.165,.114,.082,.009,.012,P.trim,'sphere',0,side*.56,side*.35);
   S('shoulderSeam'+side,body,side*.168,.482,.11,.108,.012,.015,P.trim,'sphere',0,0,-side*.20);
 
  }
- S('backSeam'+side,body,side*.172,.18,-.117,.012,.18,.012,seam,'box');
+ if(!detailed)S('backSeam'+side,body,side*.172,.18,-.117,.012,.18,.012,seam,'box');
  }
  const logoMat=mat(prefix+'Logo','#ffffff');
  const tex=new BABYLON.DynamicTexture(prefix+'Letter',{width:128,height:128},scene,false);
@@ -120,8 +120,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   const jaw=blue?.079:.088;
   faceRows=[[-.151,.028,.037,.037],[-.140,.048,.062,.029],[-.115,jaw,.084,.019],[-.083,jaw+.017,.099,.009],[-.051,.109,.106,.006],[-.025,.117,.112,.004],[.004,.119,.111],[.024,.116,.106,.001],[.050,.120,.105],[.079,.119,.104,-.004],[.108,.106,.095,-.012],[.137,.084,.083,-.015],[.154,.047,.052,-.015]];
   L('face',head,0,0,0,faceRows,P.skin,1,36);
-  S('noseBridge',head,0,-.008,.116,.025,.080,.033,P.skin,'sphere',-.26);
-  S('noseTip',head,0,-.040,.136,blue?.029:.036,.024,.028,P.skin);
+  S('noseBridge',head,0,-.008,.110,.026,.076,.031,P.skin,'sphere',-.26);
+  S('noseTip',head,0,-.040,.125,blue?.029:.033,.023,.025,P.skin);
   S('lowerLip',head,0,-.084,.106,.054,.008,.016,lip);
   S('upperLip',head,0,-.076,.107,.052,.007,.016,lip);
   S('mouthLine',head,0,-.079,.117,.049,.0026,.005,eyelid);
@@ -130,7 +130,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
    const angle=side*.27;
    S('ear'+side,head,side*.118,-.023,-.006,.039,.071,.047,P.skin,'sphere',0,0,-side*.11);
    S('earBowl'+side,head,side*.131,-.025,.012,.012,.029,.009,eyelid);
-   S('noseWing'+side,head,side*.014,-.046,.124,.017,.018,.022,P.skin);
+   S('noseWing'+side,head,side*.012,-.044,.117,.017,.018,.022,P.skin);
    // Follow the cheek curvature so the eyelids and iris sit outside the face.
    const eye = pivot('Eye'+side,head,x,.019,.096);
    eye.rotation.y=angle;
@@ -230,7 +230,12 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  for(let i=0;i<15;i++){const a=i*Math.PI*2/15;const lock=L('hairLock'+i,head,Math.sin(a)*.105,.125+Math.sin(i*3)*.017,Math.cos(a)*.103,[[-.074,.005,.009,.015],[-.034,.026,.025,.009],[.019,.043,.034],[.055,.026,.022,-.009],[.078,.006,.008,-.015]],blue&&(i===0||i===2)?P.team:P.hair,1,10);lock.rotation.set(.55*Math.cos(a),a,.55*Math.sin(a));}
  }
  if(blue){for(const side of [-1,1]){S('headphone'+side,body,side*.105,.59,.10,.092,.105,.063,P.hair);S('headphoneAccent'+side,body,side*.105,.59,.135,.063,.075,.018,P.team)}}
- else S('pendant',body,0,.43,.185,.045,.07,.018,P.sole,'box');
+ else if(detailed){
+  const cordPath=[[-.067,.547,.105],[-.035,.508,.137],[0,.463,.153],[.035,.508,.137],[.067,.547,.105]].map(p=>new BABYLON.Vector3(...p));
+  const cord=BABYLON.MeshBuilder.CreateTube(prefix+'NeckCord',{path:cordPath,radius:.0025,tessellation:6},scene);
+  cord.parent=body;cord.material=rubber;cord.isPickable=false;
+  S('pendant',body,0,.438,.160,.034,.053,.008,P.sole,'box',-.30);
+ }else S('pendant',body,0,.43,.185,.045,.07,.018,P.sole,'box');
  const arms=[],legs=[],knees=[],elbows=[],hands=[],feet=[];
  for(const side of [-1,1]){
  const a=pivot('Shoulder'+side,body,side*(detailed?.234:.265),.49,0);arms.push(a);
