@@ -81,7 +81,7 @@
   async function initialize() {
     await Promise.all([
       loadScript('https://cdn.babylonjs.com/babylon.js'),
-      loadScript('/arena-fighter.js')
+      loadScript('/arena-fighter.js?v=duelvora-polish-1')
     ]);
     const B = window.BABYLON;
     const engine = new B.Engine(canvas, true);
@@ -135,13 +135,10 @@
     shadow.material = shadowMaterial;
 
 
-    for (const [name, primary, accent] of [
-      ['Blue', '#2f5b9c', '#263d62'],
-      ['Red', '#a03645', '#652b37']
-    ]) {
+    for (const [name, colors] of Object.entries(DUELVORA_FIGHTER_COLORS)) {
       const root = new B.TransformNode(name, scene);
       root.position.y = 0.97;
-      const rig = createArenaFighter(scene, root, primary, accent, name === 'Blue', true);
+      const rig = createArenaFighter(scene, root, ...colors);
       rig.weapon.setEnabled(false);
       rig.arms.forEach((arm, index) => {
         const side = index === 0 ? -1 : 1;
