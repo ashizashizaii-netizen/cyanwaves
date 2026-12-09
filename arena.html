@@ -57,27 +57,45 @@ body.sniper-scoped #cross{opacity:0}
 #mapLoading{position:fixed;inset:0;z-index:29;display:grid;place-content:center;justify-items:center;gap:12px;background:#10151d;color:#eef4fa;font:600 16px system-ui}#mapLoading progress{width:110px;height:4px;accent-color:#a88aff}
 </style></head><body><div id="mapLoading" role="status"><span>Loading arena…</span><progress aria-label="Loading arena"></progress></div>
 <div id="sniperScope" aria-hidden="true"><div id="scopePeripheral"></div><div id="scopeLens"><svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><g stroke="#242b2d" stroke-width="1.6" opacity=".92"><path d="M200 10V184 M200 216V390 M10 200H184 M216 200H390"/><path d="M192 244h16 M190 270h20 M187 296h26 M184 324h32 M194 156h12 M194 130h12 M194 104h12"/><path d="M150 194v12 M125 194v12 M250 194v12 M275 194v12"/></g><circle cx="200" cy="200" r="2.6" fill="#cf3c36"/><g fill="#343b3d" font-size="10" font-family="sans-serif" text-anchor="middle"><text x="217" y="273">4</text><text x="220" y="325">8</text></g></svg></div></div><div id="rotateNotice">Turn your phone sideways to play Duelvora</div><canvas id="game"></canvas><div id="cross">+</div><div id="hud"><span id="health">HP 100</span><span id="score">YOU 0 : 0 BOT</span><span id="ammo">AMMO 12 / 12</span></div><div id="arenaTools"><button id="cameraToggle" aria-label="Change camera zoom" style="position:fixed;top:96px;right:12px;z-index:4;background:#182432dd;border:1px solid #ffffff66;color:white;border-radius:10px;padding:8px 12px;font-weight:700;touch-action:manipulation">CAM: MEDIUM</button><button id="soundToggle" aria-label="Toggle game sound" aria-pressed="true">SOUND ON</button><button id="settingsToggle" aria-label="Game settings" title="Settings">⚙</button></div><dialog id="arenaSettings" aria-label="Arena settings"><header>Settings<button id="settingsClose" aria-label="Close settings">×</button></header><div class="settingRow"><span>Camera</span><button id="settingsCamera">MEDIUM</button></div><div class="settingRow"><span>Sound</span><button id="settingsSound">ON</button></div><p class="settingNote">Online matches continue while settings are open.</p><button id="leaveMatch" hidden>Leave match</button></dialog><div id="help">WASD move · Shift run · Space jump · C crouch<br>Mouse look · Esc releases mouse · Right click / Q aim · Left click / F fire · R reload · 1/2/3 weapon</div><div id="stick"><div id="knob"></div></div><div id="actions"><button id="fire" aria-label="Fire" title="Fire"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/></svg></button><button id="jump" aria-label="Jump" title="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m7 12 5-4 4 3 4-2M12 8l-2 7-5 3m5-3 5 3 1 3M4 7V3m-2 2 2-2 2 2"/></svg></button><button id="aim" aria-label="Aim / scope" title="Aim / scope" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button><button id="crouch" aria-label="Crouch" title="Crouch" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="5" r="2"/><path d="m13 9-5 5 6 1 3 5h4M8 14l-3 5H2m11-10 3 3 4-1"/></svg></button><button id="reload" aria-label="Reload" title="Reload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8 8 0 0 0-14-3L3 9m0-6v6h6m-5 6a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg></button></div><div id="weaponSelect" role="group" aria-label="Choose weapon"><button data-weapon="shotgun" aria-pressed="false">1 SHOTGUN</button><button data-weapon="rifle" aria-pressed="true">2 RIFLE</button><button data-weapon="sniper" aria-pressed="false">3 SNIPER</button></div><div id="roundCard" aria-live="polite"><div class="panel"><div class="caption" id="roundCaption"></div><div class="teams"><div class="blue">BLUE<div class="num" id="blueRoundScore">0</div></div><div>VS</div><div class="red">RED<div class="num" id="redRoundScore">0</div></div></div><div id="roundFinal"></div></div></div><div id="result"><div><h1 id="resultText"></h1><button id="again">Next round</button></div></div>
-<script src="/arena-online.js"></script><script src="https://cdn.babylonjs.com/babylon.js"></script><script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script><script src="/arena-fighter.js?v=duelvora-polish-1"></script><script>
+<script src="/arena-online.js"></script><script src="https://cdn.babylonjs.com/babylon.js"></script><script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script><script src="/arena-fighter.js?v=duelvora-polish-1"></script><script type="module">
+import { arenaWidth, arenaDepth, wallThickness, arenaObstacles, spawnSlots, fighterRadius, arenaPositionClear } from '/arena-layout.js?v=covered-spawns-1';
 (()=>{'use strict';if(!window.BABYLON?.Engine?.isSupported()){document.getElementById('mapLoading').textContent='Could not start the arena. Reload the page to try again.';return}const onlineMatch=new URLSearchParams(location.search).get("match");const canvas=document.getElementById('game'),engine=new BABYLON.Engine(canvas,true,{adaptToDeviceRatio:true}),scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.09,.13,.19,1);scene.collisionsEnabled=true;const camera=new BABYLON.FreeCamera('cam',new BABYLON.Vector3(0,2,-6),scene);camera.minZ=.1;camera.fov=.95;scene.activeCamera=camera;const hemi=new BABYLON.HemisphericLight('light',new BABYLON.Vector3(0,1,0),scene);hemi.intensity=.95;hemi.groundColor=new BABYLON.Color3(.38,.42,.5);const keyLight=new BABYLON.DirectionalLight('characterKey',new BABYLON.Vector3(-.6,-1,.5),scene);keyLight.intensity=.48;
 const mat=(name,color)=>{let m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=BABYLON.Color3.FromHexString(color);return m},floorMat=mat('floor','#45505c'),wallMat=mat('wall','#28323f'),coverMat=mat('cover','#806a4e'),playerMat=mat('player','#58b8ee'),botMat=mat('bot','#ef5656');
 function box(name,w,h,d,x,y,z,material,collide=true){const b=BABYLON.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);b.position.set(x,y,z);b.material=material;b.checkCollisions=collide;return b}
-box('arena',32,.4,32,0,-.2,0,floorMat);[[-16,0,0,.5,4,33],[16,0,0,.5,4,33],[0,0,-16,33,4,.5],[0,0,16,33,4,.5]].forEach((a,i)=>box('boundary'+i,a[3],a[4],a[5],a[0],2,a[2],wallMat));
-[[-6,-3],[6,3],[-5,6],[5,-6],[0,0]].forEach(([x,z],i)=>box('cover'+i,2.6,2.2,2.6,x,1.1,z,coverMat));
-
-// Visual arena markings and landmarks; collision geometry stays unchanged.
-const stripeMat=mat('lanePaint','#d2b96d'),edgeMat=mat('arenaTrim','#566c78');
-for(const x of [-11,0,11]){
- const stripe=box('laneStripe'+x,.12,.018,26,x,.015,0,stripeMat,false);
- stripe.isPickable=false;
+const halfW=arenaWidth/2,halfD=arenaDepth/2;
+const blueTrim=mat('blueEnd','#4477c7'),redTrim=mat('redEnd','#b24b56');
+const stripeMat=mat('lanePaint','#bda36e'),edgeMat=mat('arenaTrim','#566c78');
+const teamTrim={Blue:blueTrim,Red:redTrim};
+function marking(name,w,h,d,x,y,z,material){
+ const mesh=box(name,w,h,d,x,y,z,material,false);
+ mesh.isPickable=false;
 }
-for(const z of [-11,11]){
- const stripe=box('crossStripe'+z,27,.018,.12,0,.018,z,stripeMat,false);
- stripe.isPickable=false;
+box('arena',arenaWidth,.4,arenaDepth,0,-.2,0,floorMat);
+for(const side of [-1,1]){
+ const trim=side<0?blueTrim:redTrim;
+ box('sideWall'+side,wallThickness,4,arenaDepth+wallThickness,side*halfW,2,0,wallMat);
+ box('endWall'+side,arenaWidth+wallThickness,4,wallThickness,0,2,side*halfD,wallMat);
+ marking('endWallTrim'+side,arenaWidth-.6,.12,.05,0,2.9,side*(halfD-.27),trim);
+ marking('sideLane'+side,.12,.018,arenaDepth-3,side*13.5,.015,0,stripeMat);
+ marking('spawnLine'+side,arenaWidth-2,.018,.15,0,.018,side*15.35,trim);
 }
-for(const [x,z] of [[-12,-12],[12,-12],[-12,12],[12,12]]){
- box('cornerPillar'+x+z,.8,3,.8,x,1.5,z,edgeMat);
+for(const [i,{x,z,half,height,kind}] of arenaObstacles.entries()){
+ const trim=teamTrim[kind];
+ const size=2*half;
+ box('obstacle'+i,size,height,size,x,height/2,z,kind==='pillar'?edgeMat:coverMat);
+ if(trim){
+  marking('crateLid'+i,size,.04,size,x,height+.02,z,trim);
+  marking('crateBand'+i,size+.025,.18,size+.025,x,height-.34,z,trim);
+  marking('spawnPad'+i,1.4,.022,1.15,x,.011,Math.sign(z)*18.8,trim);
+ }
 }
-const player=BABYLON.MeshBuilder.CreateCapsule('player',{height:2,radius:.45},scene);player.material=playerMat;player.position.set(0,1,-11);player.checkCollisions=true;player.ellipsoid=new BABYLON.Vector3(.45,.9,.45);player.ellipsoidOffset=new BABYLON.Vector3(0,0,0);const bot=BABYLON.MeshBuilder.CreateCapsule('opponent',{height:2,radius:.45},scene);bot.material=botMat;bot.position.set(0,1,11);bot.checkCollisions=true;bot.ellipsoid=new BABYLON.Vector3(.45,.9,.45);
+marking('centerLine',arenaWidth-2,.018,.1,0,.015,0,edgeMat);
+function positionAtSpawn(mesh,team){
+ const {x,z,yaw}=spawnSlots[team][0];
+ mesh.position.set(x,1,z);
+ mesh.rotation.y=yaw;
+}
+const player=BABYLON.MeshBuilder.CreateCapsule('player',{height:2,radius:fighterRadius},scene);player.material=playerMat;positionAtSpawn(player,'Blue');player.checkCollisions=true;player.ellipsoid=new BABYLON.Vector3(fighterRadius,.9,fighterRadius);player.ellipsoidOffset=new BABYLON.Vector3(0,0,0);const bot=BABYLON.MeshBuilder.CreateCapsule('opponent',{height:2,radius:fighterRadius},scene);bot.material=botMat;positionAtSpawn(bot,'Red');bot.checkCollisions=true;bot.ellipsoid=new BABYLON.Vector3(fighterRadius,.9,fighterRadius);
 
 // Visual-only humanoid rigs: collision capsules remain the movement hitboxes.
 function buildFighter(root,primary,accent){
@@ -1077,7 +1095,7 @@ function finish(win){
   else document.getElementById('again').click();
  },matchOver?3200:2000);},1550);
 }
-document.getElementById('again').onclick=()=>{if(playerWins>=8||botWins>=8){playerWins=0;botWins=0;}document.getElementById('again').textContent='Next round';ended=false;hp=100;botHp=100;for(const [id,w] of Object.entries(WEAPONS))weaponAmmo[id]=w.capacity;ammo=weaponSpec(playerRig).capacity;reloadTimer=0;botCooldown=0;fireCooldown=0;player.position.set(0,1,-11);bot.position.set(0,1,11);document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){resetDeath(rig);rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=rig.gaitSpeed=0;rig.body.position.set(0,-.164,0);rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);rig.dirX=0;rig.dirZ=1;rig.animTime=0;rig.hitTime=KIT_POSES.hit.duration;rig.animState='idle';rig.flashTime=0;rig.flash.setEnabled(false);for(const joint of [...rig.legs,...rig.knees,...rig.feet]){joint.rotationQuaternion=null;joint.rotation.set(0,0,0);}}SFX.play('round');update()};
+document.getElementById('again').onclick=()=>{if(playerWins>=8||botWins>=8){playerWins=0;botWins=0;}document.getElementById('again').textContent='Next round';ended=false;hp=100;botHp=100;for(const [id,w] of Object.entries(WEAPONS))weaponAmmo[id]=w.capacity;ammo=weaponSpec(playerRig).capacity;reloadTimer=0;botCooldown=0;fireCooldown=0;positionAtSpawn(player,'Blue');positionAtSpawn(bot,'Red');yaw=spawnSlots.Blue[0].yaw;pitch=.08;document.getElementById('result').style.display='none';footstepClock=0;cameraSafe=0;resetMotion(playerMotion);jumpQueued=false;setADS(false);setCrouch(false);adsBlend=0;for(const rig of [playerRig,botRig]){resetDeath(rig);rig.phase=rig.moveBlend=rig.runBlend=rig.lean=rig.recoil=rig.stance=rig.gaitSpeed=0;rig.body.position.set(0,-.164,0);rig.body.rotation.set(0,0,0);rig.head.rotation.set(0,0,0);rig.dirX=0;rig.dirZ=1;rig.animTime=0;rig.hitTime=KIT_POSES.hit.duration;rig.animState='idle';rig.flashTime=0;rig.flash.setEnabled(false);for(const joint of [...rig.legs,...rig.knees,...rig.feet]){joint.rotationQuaternion=null;joint.rotation.set(0,0,0);}}SFX.play('round');update()};
 scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);if(onlineMatch){onlineFrame(dt);return;}tickImpacts(dt);fireCooldown=Math.max(0,fireCooldown-dt);if(firingPointer!==null&&!ended)fire();if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){reloadTimer=0;ammo=weaponSpec(playerRig).capacity;weaponAmmo[selectedWeapon]=ammo;SFX.play('ready')}update()}if(ended){if(playerRig.death)tickDeath(playerRig,dt);if(botRig.death)tickDeath(botRig,dt);return;}const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y,r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;
 let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);
 if(v.length()>1)v.normalize();
@@ -1089,7 +1107,14 @@ if(animateLocomotion(playerRig,dt,movement,yaw,playerMotion,crouchOn))SFX.play('
 const diffBefore=player.position.subtract(bot.position);diffBefore.y=0;
 const beforeBot=bot.position.clone(),botDist=diffBefore.length();
 bot.rotation.y=Math.atan2(diffBefore.x,diffBefore.z);
-if(botDist>6)bot.moveWithCollisions(diffBefore.scale(dt*WALK_SPEED/botDist));
+if(botDist>6){
+ for(const offset of [0,.65,-.65,1.3,-1.3,Math.PI/2,-Math.PI/2,Math.PI]){
+  const angle=bot.rotation.y+offset,x=Math.sin(angle),z=Math.cos(angle);
+  if(!arenaPositionClear(bot.position.x+x*.7,bot.position.z+z*.7))continue;
+  bot.moveWithCollisions(new BABYLON.Vector3(x*dt*WALK_SPEED,0,z*dt*WALK_SPEED));
+  break;
+ }
+}
 const botDelta=bot.position.subtract(beforeBot);botDelta.y=0;
 if(animateLocomotion(botRig,dt,botDelta,bot.rotation.y,null))SFX.play('step',bot.position,botRig.runBlend>.5?1.2:.75);
 for(const rig of [playerRig,botRig]){

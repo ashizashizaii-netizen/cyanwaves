@@ -1,7 +1,12 @@
 // Server-authoritative arena combat and vertical movement. Speeds match the existing animation clips.
+import { arenaObstacles, arenaPositionClear, spawnSlots } from '../arena-layout.js';
+
 export function createCombat(players, now) {
  const slots={Blue:0,Red:0};
- return {time:now,startedAt:now,winner:null,players:players.map(p=>({id:p.id,team:p.team,bot:!!p.bot,x:(slots[p.team]++===0?-3:3),z:p.team==="Blue"?-11:11,hp:100,y:1,vy:0,motion:'ground',motionTime:0,crouch:false,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw:p.team==="Blue"?0:Math.PI,sprint:false,ads:false,pitch:0,crouch:false,fire:false,reload:false,at:now}}))};
+ return {time:now,startedAt:now,winner:null,players:players.map(p=>{
+ const {x,z,yaw}=spawnSlots[p.team][slots[p.team]++];
+ return {id:p.id,team:p.team,bot:!!p.bot,x,z,hp:100,y:1,vy:0,motion:'ground',motionTime:0,crouch:false,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw,sprint:false,ads:false,pitch:0,crouch:false,fire:false,reload:false,at:now}};
+ })};
 }
 
 export function combatInput(state,id,input,now) {
@@ -17,8 +22,7 @@ export function combatInput(state,id,input,now) {
 
 export function advanceCombat(state,now) {
  const specs={rifle:{cap:24,damage:23,range:46,cool:190,reload:1650},shotgun:{cap:5,damage:72,range:16,cool:820,reload:2100},sniper:{cap:4,damage:85,range:80,cool:1350,reload:2600}};
- const boxes=[[-6,-3,1.3],[6,3,1.3],[-5,6,1.3],[5,-6,1.3],[0,0,1.3],[-12,-12,.4],[12,-12,.4],[-12,12,.4],[12,12,.4]];
- const clear=(x,z)=>Math.abs(x)<=14.8&&Math.abs(z)<=14.8&&!boxes.some(([a,b,h])=>Math.abs(x-a)<h+.45&&Math.abs(z-b)<h+.45);
+ const clear=arenaPositionClear;
  const rayBox=(x,z,dx,dz,a,b,h)=>{let lo=0,hi=Infinity;for(const [v,d,c] of [[x,dx,a],[z,dz,b]]){if(Math.abs(d)<1e-9){if(Math.abs(v-c)>h)return Infinity;continue;}let l=(c-h-v)/d,r=(c+h-v)/d;if(l>r)[l,r]=[r,l];lo=Math.max(lo,l);hi=Math.min(hi,r);if(hi<lo)return Infinity;}return lo;};
  if(!Number.isFinite(now)||now<=state.time||state.winner)return;
  if(now-state.time>500)state.time=now-500;
@@ -31,7 +35,7 @@ export function advanceCombat(state,now) {
     const target=enemies[0];
     if(target){
      const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz);
-     const visible=!boxes.some(([a,b,h])=>rayBox(p.x,p.z,Math.sin(yaw),Math.cos(yaw),a,b,h)<d);
+     const visible=!arenaObstacles.some(({x,z,half})=>rayBox(p.x,p.z,Math.sin(yaw),Math.cos(yaw),x,z,half)<d);
      let mx=0,mz=0;
      if(d>8||!visible){
       const offsets=[0,.65,-.65,1.3,-1.3,Math.PI/2,-Math.PI/2,Math.PI];
@@ -64,7 +68,7 @@ export function advanceCombat(state,now) {
    const originY=(p.y??1)+(p.crouch?.11:.34),slope=p.bot?0:-Math.tan(i.pitch||0);
    const verticalInterval=(bottom,top)=>{if(Math.abs(slope)<1e-8)return originY>=bottom&&originY<=top?[0,Infinity]:[Infinity,-Infinity];const a=(bottom-originY)/slope,b=(top-originY)/slope;return [Math.max(0,Math.min(a,b)),Math.max(a,b)];};
    let distance=w.range*Math.cos(i.pitch||0),target=null;
-   for(const [a,b,h] of boxes){const entry=rayBox(p.x,p.z,dx,dz,a,b,h),[lo,hi]=verticalInterval(0,h===.4?3:2.2);if(!Number.isFinite(entry))continue;const exit=Math.min(Math.abs(dx)>1e-8?((dx>0?a+h:a-h)-p.x)/dx:Infinity,Math.abs(dz)>1e-8?((dz>0?b+h:b-h)-p.z)/dz:Infinity);const hit=Math.max(entry,lo);if(hit<=Math.min(exit,hi))distance=Math.min(distance,hit);}
+   for(const {x:a,z:b,half:h,height} of arenaObstacles){const entry=rayBox(p.x,p.z,dx,dz,a,b,h),[lo,hi]=verticalInterval(0,height);if(!Number.isFinite(entry))continue;const exit=Math.min(Math.abs(dx)>1e-8?((dx>0?a+h:a-h)-p.x)/dx:Infinity,Math.abs(dz)>1e-8?((dz>0?b+h:b-h)-p.z)/dz:Infinity);const hit=Math.max(entry,lo);if(hit<=Math.min(exit,hi))distance=Math.min(distance,hit);}
    for(const q of state.players){if(q===p||q.hp<=0)continue;const x=q.x-p.x,z=q.z-p.z,along=x*dx+z*dz,perp=x*x+z*z-along*along;if(along<=0||perp>.45*.45)continue;const radius=Math.sqrt(Math.max(0,.45*.45-perp)),[lo,hi]=verticalInterval((q.y??1)-1,(q.y??1)+(q.crouch?.30:.95));const entry=Math.max(0,along-radius,lo);if(entry<=Math.min(along+radius,hi)&&entry<distance){distance=entry;target=q;}}
    if(target&&target.team!==p.team)hits.push([target,p.weapon==="shotgun"?Math.round(w.damage*Math.max(.25,1-distance/w.range*.65)):w.damage]);
   }
