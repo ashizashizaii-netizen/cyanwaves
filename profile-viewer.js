@@ -1,6 +1,7 @@
 (() => {
   const viewer = document.getElementById('fighterViewer');
   const canvas = document.getElementById('fighterCanvas');
+  const fallback = document.getElementById('fighterFallback');
   const status = document.getElementById('fighterStatus');
   const expand = document.getElementById('fighterExpand');
   const close = document.getElementById('fighterClose');
@@ -36,6 +37,10 @@
       team = option.dataset.fighter;
       for (const button of options) {
         button.setAttribute('aria-pressed', String(button === option));
+      }
+      if (!fallback.hidden) {
+        fallback.src = team === 'Red' ? '/assets/profile-fighter-red.webp' : '/assets/profile-fighter-blue.webp';
+        fallback.alt = team + ' Arena character preview';
       }
       showFighter();
     });
@@ -165,10 +170,18 @@
     new ResizeObserver(draw).observe(canvas);
     engine.onContextRestoredObservable.add(draw);
     showFighter();
-    status.hidden = true;
+    scene.onAfterRenderObservable.addOnce(() => {
+      fallback.hidden = true;
+      canvas.removeAttribute('aria-hidden');
+      canvas.tabIndex = 0;
+      status.textContent = '';
+    });
   }
 
-  initialize().catch(() => {
-    status.textContent = '3D character preview is unavailable.';
+  canvas.tabIndex = -1;
+  canvas.setAttribute('aria-hidden', 'true');
+  initialize().catch(error => {
+    console.warn('Interactive arena preview unavailable:', error.message);
+    status.textContent = 'Static character preview. 3D rotation is unavailable on this browser.';
   });
 })();

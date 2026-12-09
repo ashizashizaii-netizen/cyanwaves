@@ -63,22 +63,32 @@
   display: block;
   position: absolute;
   inset: 0 0 0 auto;
-  width: 62%;
+  width: 56%;
   height: 100%;
   cursor: grab;
   touch-action: pan-y;
 }
 #fighterCanvas:active { cursor: grabbing; }
 #fighterCanvas:focus-visible { outline-offset: -3px; }
-#fighterStatus {
+#fighterFallback {
   position: absolute;
-  inset: 45% 3% auto 41%;
-  margin: 0;
-  text-align: center;
-  font-size: clamp(11px, 2.7vw, 15px);
-  color: #e3e5f9;
-  text-shadow: 0 1px 4px #06091f;
+  top: 5%;
+  right: 4%;
+  display: block;
+  width: 46%;
+  height: 144%;
+  object-fit: contain;
+  object-position: top center;
+  filter: drop-shadow(0 4px 9px #0a0d2a80);
   pointer-events: none;
+}
+.profile-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .fighter-controls {
   position: absolute;
@@ -125,7 +135,7 @@
 .fighter-dialog::backdrop { background: #090d1ce8; }
 .fighter-dialog .fighter-stage { height: min(83dvh, 660px); }
 .fighter-dialog #fighterCanvas { width: 100%; }
-.fighter-dialog #fighterStatus { inset-inline: 12%; }
+.fighter-dialog #fighterFallback { top: 12%; right: 0; width: 100%; height: 83%; }
 .fighter-dialog .fighter-controls { top: 10px; inset-inline: 10px; display: flex; justify-content: space-between; }
 
 .profile-content { padding: 0 2px; }
