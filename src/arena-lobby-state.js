@@ -44,7 +44,7 @@ export function transition(state, actor, input, now, makeCode, makeId) {
     rooms[code]=room;
    }
   }
-  room.players.push({actor,id:makeId(),name,team:freeTeam(room),bot:false,seen:now});
+  room.players.push({actor,id:makeId(),name,team:freeTeam(room),bot:false,seen:now,accountId:/^[a-f0-9]{24}$/.test(input.accountId||"")?input.accountId:null});
   if(room.kind==="random"&&room.players.length===room.capacity)start(room);
   return ok(room);
  }

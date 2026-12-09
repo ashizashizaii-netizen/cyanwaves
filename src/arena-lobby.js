@@ -12,8 +12,9 @@ export async function arenaLobby(request,env,playerIdentity){
  let input;
  try{input=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
  if(!input||typeof input!=="object"||Array.isArray(input))return json({error:"Invalid request"},400);
+ delete input.accountId;
  if(["random","host","join"].includes(input.op)){
-  try{const identity=await playerIdentity();if(identity)input.name=identity.name;}
+  try{const identity=await playerIdentity();if(identity){input.name=identity.name;input.accountId=identity.accountId;}}
   catch{return json({error:"Account verification failed"},503);}
  }
  const body=JSON.stringify(input);
@@ -33,7 +34,7 @@ export class ArenaLobby extends DurableObject{
     if(input.op==="combat-ticket"){
      const room=Object.values(state.rooms).find(r=>r.phase==="matched"&&r.players.some(p=>p.actor===actor&&!p.left));
      if(!room||Date.now()-room.matchedAt>600000||room.players.length!==room.capacity||!room.players.some(p=>!p.bot))return {status:409,body:{error:"Match is not ready."}};
-     return {status:200,body:{matchId:room.id},roster:room.players.map(({id,actor,team,bot})=>({id,actor,team,bot}))};
+     return {status:200,body:{matchId:room.id},roster:room.players.map(({id,actor,team,bot,accountId})=>({id,actor,team,bot,accountId:accountId||null}))};
     }
     const result=transition(state,actor,input,Date.now(),code,()=>crypto.randomUUID());
     this.sql.exec("INSERT INTO lobby(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",JSON.stringify(state));
@@ -42,7 +43,7 @@ export class ArenaLobby extends DurableObject{
    if(result.roster){
     if(!this.env.ARENA_COMBAT)return json({error:"Combat unavailable"},503);
     const stub=this.env.ARENA_COMBAT.get(this.env.ARENA_COMBAT.idFromName(result.body.matchId));
-    const init=await stub.fetch("https://internal/init",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({roster:result.roster})});
+    const init=await stub.fetch("https://internal/init",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({roster:result.roster,matchId:result.body.matchId})});
     if(!init.ok)return json({error:"Combat initialization failed"},503);
    }
    return json(result.body,result.status);

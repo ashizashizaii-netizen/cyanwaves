@@ -1,4 +1,5 @@
 import { messagesStore } from "./messages.js";
+import { economyApi, economyStore } from "./economy.js";
 import { ArenaLobby, arenaLobby } from "./arena-lobby.js";
 export { ArenaLobby };
 import { ArenaCombat, arenaCombat } from "./arena-combat.js";
@@ -35,6 +36,7 @@ export class LeaderboardStore extends DurableObject {
   const path=new URL(request.url).pathname;
   try{
    if(path==="/message-center")return messagesStore(this.authStorage,await request.json());
+   if(path==="/internal/economy"&&request.method==="POST")return economyStore(this.authStorage,await request.json());
 
 
    if(path==="/internal/social-ranking"){
@@ -546,6 +548,7 @@ export default {
     const url = new URL(request.url);
     const modelSource = forestModelSources.get(url.pathname);
     if (modelSource) return serveForestModel(request, modelSource);
+    if(url.pathname === "/api/economy") return economyApi(request,env,()=>playerIdentity(request,env));
     if(url.pathname === "/api/arena/lobby") return arenaLobby(request,env,()=>playerIdentity(request,env));
     if(url.pathname === "/api/arena/combat") return arenaCombat(request,env);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
