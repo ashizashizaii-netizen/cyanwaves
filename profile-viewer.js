@@ -84,8 +84,17 @@
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 0);
     const camera = new B.FreeCamera('previewCamera', new B.Vector3(0, 1.22, 4.18), scene);
-    camera.setTarget(new B.Vector3(0, 0.91, 0));
-    camera.fov = 0.59;
+    function frameCharacter() {
+      if (dialog.open) {
+        camera.position.set(0, 1.22, 4.18);
+        camera.setTarget(new B.Vector3(0, 0.91, 0));
+        camera.fov = 0.59;
+      } else {
+        camera.position.set(0, 1.48, 3.2);
+        camera.setTarget(new B.Vector3(0, 1.22, 0));
+        camera.fov = 0.55;
+      }
+    }
     const fill = new B.HemisphericLight('fill', new B.Vector3(0, 1, 1), scene);
     fill.intensity = 0.63;
     fill.groundColor = B.Color3.FromHexString('#4d4652');
@@ -147,6 +156,9 @@
       frame = requestAnimationFrame(() => {
         frame = 0;
         engine.resize();
+        frameCharacter();
+        stage.setEnabled(dialog.open);
+        shadow.setEnabled(dialog.open);
         scene.render();
       });
     };

@@ -1,42 +1,284 @@
-.cover.fighter-cover {
-  height: auto;
-  background: radial-gradient(ellipse at 50% 22%, #613389, #21122f 60%, #160e20);
-  border-bottom: 1px solid #493954;
+.profile-page {
+  --page: #0c1022;
+  --panel: #141a32;
+  --border: #535987;
+  --text: #f7f7fc;
+  --muted: #cdd0e8;
+  --accent: #5364ce;
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--text);
 }
-.fighter-cover::before, .fighter-cover::after { display: none; }
-.fighter-cover + .profile-body .avatar-line { margin-top: 0; }
-.fighter-viewer { padding: 12px; }
-.fighter-stage { position: relative; height: clamp(240px, 70vw, 375px); }
-#fighterCanvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+
+.profile-page [hidden] { display: none !important; }
+.profile-page :focus-visible { outline: 2px solid #b1bcff; outline-offset: 3px; }
+.profile-symbols { position: absolute; width: 0; height: 0; }
+.profile-brand a svg, .pbtn svg, .profile-nav svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.profile-brand {
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 3.1vw, 25px) 12px clamp(19px, 3.8vw, 32px);
+}
+.profile-brand a {
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 2vw, 18px);
+  font-size: clamp(21px, 4.5vw, 36px);
+  font-weight: 850;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -.028em;
+}
+.profile-brand a svg { width: clamp(34px, 8vw, 62px); height: auto; aspect-ratio: 4/3; }
+
+.profile-shell {
+  max-width: 820px;
+  margin: auto;
+  padding: 0 clamp(10px, 2.6vw, 22px) calc(112px + env(safe-area-inset-bottom));
+}
+.fighter-cover {
+  position: relative;
+  border: 1px solid #4c5388;
+  border-radius: clamp(16px, 4vw, 30px);
+  background: #202c59;
+}
+.fighter-viewer {
+  position: relative;
+  isolation: isolate;
+  border-radius: inherit;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, #0b0e2c93, transparent 66%),
+    url('/assets/profile-arena.webp') center 57% / cover no-repeat,
+    radial-gradient(ellipse at 64% 38%, #3b5197, #171f45 65%, #13172d);
+}
+.fighter-stage { position: relative; height: clamp(168px, 44vw, 350px); }
+#fighterCanvas {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 62%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
 #fighterCanvas:active { cursor: grabbing; }
-#fighterStatus { position: absolute; inset: 38% 12px auto; text-align: center; color: #e0d2f0; pointer-events: none; }
-.fighter-viewer button {
-  border: 1px solid #9872b9;
-  background: #30213f;
-  color: #fff;
-  font: inherit;
-  font-weight: 700;
-  border-radius: 12px;
-  min-height: 44px;
-  padding: 6px 12px;
-  cursor: pointer;
+#fighterCanvas:focus-visible { outline-offset: -3px; }
+#fighterStatus {
+  position: absolute;
+  inset: 45% 3% auto 41%;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(11px, 2.7vw, 15px);
+  color: #e3e5f9;
+  text-shadow: 0 1px 4px #06091f;
+  pointer-events: none;
 }
-.fighter-viewer button:focus-visible, #fighterCanvas:focus-visible { outline: 2px solid white; outline-offset: -3px; }
-#fighterExpand, #fighterClose { position: absolute; top: 0; right: 0; }
+.fighter-controls {
+  position: absolute;
+  top: 24%;
+  left: 5%;
+  display: grid;
+  justify-items: start;
+  gap: clamp(8px, 2.6vw, 24px);
+}
+.fighter-options { display: flex; gap: clamp(5px, 1.4vw, 12px); }
+.fighter-viewer button, .pbtn {
+  min-height: 44px;
+  border: 1px solid #8d86bc;
+  border-radius: clamp(8px, 2.1vw, 15px);
+  padding: 7px clamp(8px, 2.2vw, 22px);
+  font: inherit;
+  font-size: clamp(12px, 3vw, 22px);
+  font-weight: 720;
+  color: inherit;
+  background: #222643e8;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fighter-options button { min-width: clamp(48px, 15.2vw, 120px); }
+.fighter-options [data-fighter="Blue"][aria-pressed="true"] {
+  background: linear-gradient(135deg, #566ad1, #424bb1);
+  border-color: #a7b8ff;
+}
+.fighter-options [data-fighter="Red"][aria-pressed="true"] {
+  background: linear-gradient(135deg, #9e425f, #792847);
+  border-color: #f2a2bc;
+}
 #fighterClose, .fighter-dialog #fighterExpand { display: none; }
 .fighter-dialog #fighterClose { display: block; }
-.fighter-hint { margin: 4px 0 10px; text-align: center; color: #d2bddf; font-size: 13px; }
-.fighter-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.fighter-options [data-fighter="Blue"][aria-pressed="true"] { background: #244aa4; border-color: #99baff; }
-.fighter-options [data-fighter="Red"][aria-pressed="true"] { background: #9b2242; border-color: #ff9db0; }
 .fighter-dialog {
-  color: white;
-  width: min(92vw, 760px);
+  color: var(--text);
+  width: min(94vw, 760px);
   max-height: 94dvh;
   padding: 0;
-  border: 1px solid #9872b9;
+  border: 1px solid #8993cc;
   border-radius: 22px;
-  background: radial-gradient(ellipse at 50% 25%, #613389, #21122f 66%);
+  background: #171f42;
 }
-.fighter-dialog::backdrop { background: #08050de8; }
-.fighter-dialog .fighter-stage { height: min(72dvh, 660px); }
+.fighter-dialog::backdrop { background: #090d1ce8; }
+.fighter-dialog .fighter-stage { height: min(83dvh, 660px); }
+.fighter-dialog #fighterCanvas { width: 100%; }
+.fighter-dialog #fighterStatus { inset-inline: 12%; }
+.fighter-dialog .fighter-controls { top: 10px; inset-inline: 10px; display: flex; justify-content: space-between; }
+
+.profile-content { padding: 0 2px; }
+.profile-identity {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(7px, 2.15vw, 17px);
+  align-items: end;
+  padding: 0 2px 0 clamp(5px, 1.6vw, 15px);
+  margin-top: clamp(-45px, -5.6vw, -20px);
+}
+.profile-pic {
+  width: clamp(64px, 18vw, 148px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid #929ade;
+  border-radius: 50%;
+  background: #2b3762;
+  color: #e8ecff;
+  font-size: clamp(24px, 6vw, 50px);
+  font-weight: 820;
+  box-shadow: 0 0 0 3px var(--page);
+}
+.profile-pic img { width: 100%; height: 100%; object-fit: cover; }
+.profile-name { padding-bottom: 1px; }
+.profile-name h1 {
+  margin: 0 0 clamp(3px, 1vw, 8px);
+  font-size: clamp(16px, 5vw, 41px);
+  font-weight: 850;
+  line-height: 1.04;
+  letter-spacing: -.022em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.account-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .42em;
+  padding: .24em .62em;
+  border: 1px solid #3d4d86;
+  border-radius: .65em;
+  background: #222f5b;
+  color: #c7d4ff;
+  font-size: clamp(10px, 2.45vw, 17px);
+  font-weight: 650;
+}
+.account-tag::before {
+  content: '';
+  width: .55em;
+  height: .55em;
+  flex: none;
+  border-radius: 50%;
+  background: #8daaff;
+}
+.pbtn { display: inline-flex; align-items: center; justify-content: center; gap: .42em; }
+.pbtn svg { width: 1.18em; height: 1.18em; flex: none; }
+.edit { margin-bottom: 4px; }
+.bio {
+  margin: clamp(8px, 2.1vw, 18px) 0 clamp(11px, 2.8vw, 22px);
+  padding-inline: clamp(6px, 2vw, 20px);
+  color: var(--muted);
+  font-size: clamp(13px, 3.3vw, 24px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.bio.empty { color: #a8afcf; }
+.profile-panel {
+  background: linear-gradient(135deg, #12172b, var(--panel));
+  border: 1px solid var(--border);
+  border-radius: clamp(11px, 2.8vw, 23px);
+}
+.premium-social, .premium-game-grid { display: grid; }
+.premium-social { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: clamp(7px, 1.9vw, 15px) 0; }
+.profile-stat {
+  min-width: 0;
+  padding: 0 4px;
+  display: grid;
+  justify-items: center;
+  gap: clamp(3px, 1.1vw, 9px);
+  text-align: center;
+  color: var(--muted);
+  line-height: 1.1;
+  font-size: clamp(12px, 3.2vw, 22px);
+}
+.profile-stat + .profile-stat { border-left: 1px solid #414966; }
+.profile-stat strong {
+  color: var(--text);
+  font-size: clamp(19px, 4.3vw, 32px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.premium-game { margin-top: clamp(9px, 2.7vw, 21px); padding: clamp(9px, 2.2vw, 16px) clamp(12px, 3.5vw, 28px); }
+.game-title { margin: 0; padding-bottom: clamp(6px, 1.4vw, 11px); border-bottom: 1px solid #525b82; }
+.game-title a { display: flex; align-items: center; gap: clamp(10px, 3vw, 25px); font-size: clamp(17px, 4.3vw, 33px); font-weight: 800; line-height: 1.1; }
+.forest-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(39px, 10vw, 79px);
+  aspect-ratio: 1.18;
+  background: linear-gradient(#5f77dc, #87a2f2 57%, #354d8d);
+  color: #17274c;
+  overflow: hidden;
+  border-radius: clamp(5px, 1.5vw, 11px);
+}
+.forest-icon svg { width: 100%; height: 100%; align-self: end; }
+.premium-game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: clamp(8px, 2vw, 16px) 0 3px; }
+.profile-status, .profile-account { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.profile-status:empty { display: none; }
+.profile-account { margin: 15px 4px 0; }
+.profile-account summary { cursor: pointer; }
+.profile-account p { overflow-wrap: anywhere; }
+
+.profile-nav {
+  position: fixed;
+  z-index: 5;
+  inset: auto 0 max(8px, env(safe-area-inset-bottom)) 0;
+  width: min(calc(100% - 16px), 820px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: clamp(4px, 1.25vw, 10px);
+  border: 1px solid var(--border);
+  border-radius: clamp(17px, 4.15vw, 34px);
+  background: #13182df5;
+  box-shadow: 0 7px 24px #080c1e;
+  backdrop-filter: blur(12px);
+}
+.profile-nav a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: clamp(48px, 11vw, 84px);
+  border: 1px solid transparent;
+  border-radius: clamp(12px, 3vw, 26px);
+  color: var(--muted);
+  font-size: clamp(10px, 2.65vw, 18px);
+}
+.profile-nav svg { width: clamp(20px, 5vw, 40px); height: auto; aspect-ratio: 1; }
+.profile-nav a[aria-current="page"] {
+  background: linear-gradient(135deg, #5261c7, #424db2);
+  border-color: #7e8cd9;
+  color: white;
+  font-weight: 750;
+}
+@media (max-width: 350px) {
+  .profile-identity { gap: 6px; }
+  .profile-pic { width: 55px; }
+  .edit { padding-inline: 6px; }
+}

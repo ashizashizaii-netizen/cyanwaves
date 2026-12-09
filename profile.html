@@ -1,26 +1,84 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#09090e"><title>My Profile | Dream Games</title><link rel="stylesheet" href="/styles.css"><style>
-[hidden]{display:none!important}body{min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#2c1a40,#09090e 65%)}.profile-shell{max-width:700px;margin:auto;padding:110px 20px 130px}.page-title{margin:0 0 18px;font-size:clamp(28px,6vw,40px);letter-spacing:-.055em;font-weight:850}.profile-card{border:1px solid #493954;border-radius:26px;overflow:hidden;background:#15131c;box-shadow:0 15px 40px #0005}.cover{height:clamp(115px,28vw,180px);position:relative;overflow:hidden;background:radial-gradient(ellipse at 80% 10%,#b55bff85,transparent 50%),linear-gradient(125deg,#141221,#43235e 55%,#21152e)}.cover:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(125deg,transparent 0 23px,#ffffff0b 24px 25px,transparent 26px 47px);mask-image:linear-gradient(90deg,transparent,#000)}.cover:after{content:"";position:absolute;width:230px;height:230px;right:-50px;top:-100px;border:1px solid #ddadff60;border-radius:50%;box-shadow:0 0 0 24px #ca83ff16,0 0 0 48px #ca83ff0b}.cover-label{position:absolute;bottom:18px;right:20px;color:#e1caff;font-size:10px;letter-spacing:.2em;font-weight:700}.profile-body{position:relative;padding:0 20px 23px}.avatar-line{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:-43px;position:relative}.profile-pic{width:96px;height:96px;flex:none;display:grid;place-items:center;border:4px solid #15131c;border-radius:50%;background:linear-gradient(145deg,#7452a6,#332442);box-shadow:0 0 0 1px #aa82e8;color:#f3e8ff;font-size:36px;font-weight:800;overflow:hidden}.profile-pic img{width:100%;height:100%;object-fit:cover}.pbtn{display:inline-flex;gap:7px;align-items:center;justify-content:center;border:1px solid #625175;background:#272032;color:#f7efff;border-radius:11px;padding:11px 15px;font-size:13px;font-weight:700;min-height:44px;cursor:pointer}.pbtn svg{width:16px;height:16px}.pbtn:focus-visible,a:focus-visible{outline:2px solid #c28aff;outline-offset:3px}.pbtn.edit{border-color:#8356af;background:#38234d;margin-bottom:3px}.player-name{font-size:clamp(23px,5vw,30px);letter-spacing:-.035em;margin:15px 0 5px;overflow-wrap:anywhere}.account-tag{font-size:11px;font-weight:650;color:#d1b4f5;display:inline-flex;align-items:center;gap:6px}.account-tag:before{content:"";width:6px;height:6px;border-radius:50%;background:#b38ae7}.bio{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:#e1dae9;line-height:1.6;margin:15px 0 0}.bio.empty{color:#a79db5}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #3c3147;margin-top:21px;padding-top:19px}.stat{text-align:center;border-right:1px solid #3c3147}.stat:last-child{border:0}.stat strong{display:block;font-size:clamp(21px,5vw,29px);letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}.stat span{display:block;margin-top:6px;font-size:11px;color:#b6a9c6}.section-heading{font-size:17px;font-weight:750;margin:27px 0 12px}.game-tile{display:flex;gap:14px;align-items:center;background:#17141f;border:1px solid #473852;border-radius:17px;overflow:hidden;padding:11px}.game-tile img{width:96px;aspect-ratio:16/10;object-fit:cover;border-radius:10px}.game-tile div{min-width:0;flex:1}.game-tile h3{font-size:13px;line-height:1.3;margin:0 0 5px}.small{font-size:11px;line-height:1.6;color:#b7acc7}.game-tile .chev{font-size:24px;color:#c9a1ff}.account-panel{background:#17141f;border:1px solid #473852;border-radius:18px;padding:16px 18px}.account-panel .small{margin:0 0 12px}.status{font-size:12px;color:#d8b6ff;margin:12px 0;min-height:16px;line-height:1.5}.pbtn.signout{color:#f0b0c5}.account-panel .pbtn{margin-right:8px}@media(max-width:600px){.profile-shell{padding:88px 16px 120px}.profile-body{padding:0 17px 20px}.cover-label{font-size:9px}.profile-pic{width:86px;height:86px}.avatar-line{margin-top:-39px}}
-.social-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:16px;margin-top:16px}.social-stats+.stats{margin-top:16px}.social-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:0;padding:0;margin-top:22px}.social-stats .stat{border:1px solid #493755;border-radius:15px;padding:16px 8px;background:linear-gradient(145deg,#2c2236,#211b29)}.social-stats .stat:last-child{border:1px solid #493755}.social-stats .stat strong{font-size:27px}.social-stats .stat span{font-size:12px}.premium-stats{margin:20px 0 0;display:grid;gap:13px}.premium-social{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.premium-stat{text-align:center;min-width:0;padding:15px 5px;display:flex;flex-direction:column;align-items:center;gap:5px;color:#d9c4f3}.premium-social .premium-stat{border:1px solid #513c67;border-radius:14px;background:linear-gradient(145deg,#30243e,#211a2a);box-shadow:inset 0 1px #ffffff06}.premium-stat svg{width:19px;height:19px;flex:none;color:inherit;margin-bottom:2px}.premium-stat strong{display:block;color:#faf6ff;font-size:clamp(17px,5vw,25px);line-height:1.15;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}.premium-stat span{color:#bbb1c9;font-size:11px;font-weight:600;line-height:1.3}.premium-game{padding:13px 8px 9px;border:1px solid #55415c;border-radius:16px;background:linear-gradient(130deg,#25202b,#1c1924);box-shadow:0 5px 18px #0002,inset 0 1px #ffffff08}.premium-game-label{text-align:left;padding:0 8px 9px;font-size:10px;letter-spacing:.13em;font-weight:750;color:#b8a9c8}.premium-game-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}.premium-game-grid .premium-stat{padding:9px 3px 12px;border-right:1px solid #ffffff13}.premium-game-grid .premium-stat:last-child{border:0}.premium-points{color:#80dec5}.premium-kills{color:#d7afff}.premium-rank{color:#ebc477}.premium-points strong{color:#a0e8d5}.premium-kills strong{color:#e4c6ff}.premium-rank strong{color:#f2d18d}.premium-likes svg{color:#ed9bb9}.premium-game-note{margin:4px 7px 0;font-size:10px;line-height:1.4;color:#a99fb5}.premium-game-note:empty{display:none}@media(max-width:360px){.premium-stat{gap:4px}.premium-game-grid .premium-stat{padding-inline:2px}.premium-stat strong{font-size:17px}.premium-stat span{font-size:10px}.premium-game{padding-inline:5px}}</style><link rel="stylesheet" href="/profile-viewer.css"></head><body><header class="topbar"><a class="brand" href="/home"><span class="brand-icon">♧</span><span>DREAM<br>GAMES</span></a><a class="pbtn" href="/home">Back to Games</a></header>
-<main class="profile-shell"><h1 class="page-title">My Profile</h1><section class="profile-card" aria-label="Player profile"><div class="cover fighter-cover">
-  <div class="fighter-viewer" id="fighterViewer">
-    <div class="fighter-stage">
-      <canvas id="fighterCanvas" tabindex="0" aria-label="3D Arena character. Use left and right arrow keys to rotate."></canvas>
-      <p id="fighterStatus" role="status">Loading character…</p>
-      <button type="button" id="fighterExpand">Full View</button>
-      <button type="button" id="fighterClose">Close</button>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1022">
+<title>My Profile | Dream Games</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/profile-viewer.css?v=arena-1">
+</head>
+<body class="profile-page">
+<svg class="profile-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="icon-pad" viewBox="0 0 32 24"><path d="M10 3h12c4 0 5.5 2.5 6.5 6l2 7.5c1 4-2.7 5.6-5.3 3l-2.6-2.6H9.4l-2.6 2.6c-2.6 2.6-6.3 1-5.3-3l2-7.5C4.5 5.5 6 3 10 3Z"/><path d="M8 10h6m-3-3v6m12-6h.01m3 3h.01m-3 3h.01m-3-3h.01"/></symbol>
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="M3 10 12 2l9 8v11H3Z"/></symbol>
+  <symbol id="icon-message" viewBox="0 0 24 24"><path d="M21.5 11.4a9.5 9.5 0 0 1-9.5 9.5 10 10 0 0 1-4.2-.9L2.5 22l1.6-5A9.5 9.5 0 1 1 21.5 11.4Z"/></symbol>
+  <symbol id="icon-rank" viewBox="0 0 24 24"><path d="m3 9 3 12h12l3-12-5 3-4-6-4 6Z"/><circle cx="2.5" cy="7" r="1.5"/><circle cx="12" cy="3.7" r="1.5"/><circle cx="21.5" cy="7" r="1.5"/></symbol>
+  <symbol id="icon-player" viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="4"/><path d="M4 21a8 8 0 0 1 16 0Z"/></symbol>
+  <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="m14 6 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></symbol>
+</svg>
+<header class="profile-brand">
+  <a href="/home" aria-label="Dream Games home"><svg viewBox="0 0 32 24" aria-hidden="true"><use href="#icon-pad"/></svg>Dream Games</a>
+</header>
+<main class="profile-shell" aria-label="My Profile">
+  <section class="fighter-cover" aria-label="Arena character preview">
+    <div class="fighter-viewer" id="fighterViewer">
+      <div class="fighter-stage">
+        <canvas id="fighterCanvas" tabindex="0" aria-label="3D Arena character. Drag or use the left and right arrow keys to rotate."></canvas>
+        <p id="fighterStatus" role="status">Loading character…</p>
+      </div>
+      <div class="fighter-controls">
+        <div class="fighter-options" role="group" aria-label="Preview character">
+          <button type="button" data-fighter="Blue" aria-pressed="true">Blue</button>
+          <button type="button" data-fighter="Red" aria-pressed="false">Red</button>
+        </div>
+        <button type="button" id="fighterExpand">Full View</button>
+        <button type="button" id="fighterClose">Close</button>
+      </div>
     </div>
-    <p class="fighter-hint">Drag to rotate</p>
-    <div class="fighter-options" role="group" aria-label="Preview character">
-      <button type="button" data-fighter="Blue" aria-pressed="true">Blue</button>
-      <button type="button" data-fighter="Red" aria-pressed="false">Red</button>
+    <dialog id="fighterDialog" class="fighter-dialog" aria-label="Arena character full view"></dialog>
+  </section>
+
+  <section class="profile-content" aria-label="Player details">
+    <div class="profile-identity">
+      <div class="profile-pic"><span id="initial">?</span><img id="avatar" alt="Your profile photo" hidden></div>
+      <div class="profile-name">
+        <h1 id="displayName">Player</h1>
+        <span class="account-tag" id="account">Loading profile…</span>
+      </div>
+      <a class="pbtn edit" id="edit" href="/profile-edit" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-pencil"/></svg>Edit Profile</a>
     </div>
-  </div>
-  <dialog id="fighterDialog" class="fighter-dialog" aria-label="Arena character full view"></dialog>
-</div><div class="profile-body"><div class="avatar-line"><div class="profile-pic"><span id="initial">?</span><img id="avatar" alt="Your profile photo" hidden></div><a class="pbtn edit" id="edit" href="/profile-edit" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M13 6l5 5M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg>Edit Profile</a></div><h2 class="player-name" id="displayName">Player</h2><div class="account-tag" id="account">Loading profile…</div><p class="bio" id="bio"></p><div class="premium-stats" aria-label="Profile and game statistics"><div class="premium-social"><div class="premium-stat premium-followers"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/><circle cx="9" cy="7" r="4"/></svg><strong id="followers">—</strong><span>Followers</span></div><div class="premium-stat premium-likes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><strong id="likes">—</strong><span>Profile Likes</span></div></div><section class="premium-game" aria-label="Forest Survival statistics"><div class="premium-game-label">FOREST SURVIVAL 3D</div><div class="premium-game-grid"><div class="premium-stat premium-points"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 3 6 7 .9-5 4.9 1.2 7-6.2-3.3L5.8 21 7 14 2 9l7-.9Z"/></svg><strong id="points">—</strong><span>Points</span></div><div class="premium-stat premium-kills"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg><strong id="kills">—</strong><span>Kills</span></div><div class="premium-stat premium-rank"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8v7a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 3v6m-5 1h10"/></svg><strong id="rank">—</strong><span>Rank</span></div></div><p class="premium-game-note" id="gameNote"></p></section></div></div></section><p class="status" id="status" role="status" aria-live="polite"></p>
-<h2 class="section-heading">Games</h2><a class="game-tile" href="/forest.html"><img src="/assets/forest-survival-thumbnail.webp" alt=""><div><h3>Forest Survival 3D</h3><span class="small">Action · Survival</span></div><span class="chev" aria-hidden="true">›</span></a><p class="small"><a href="/leaderboard">View Leaderboard →</a> · Stats belong to this browser.</p>
-<h2 class="section-heading">Account</h2><section class="account-panel"><p class="small" id="storageHint">Checking account…</p><a class="pbtn" id="signIn" href="/login" hidden>Sign in with Google</a><button type="button" class="pbtn signout" id="logout" hidden>Sign Out</button></section>
-</main><nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/messages"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a9 9 0 0 1-9 9 9 9 0 0 1-4-.9L3 21l1.4-4.7A9 9 0 1 1 21 11.5Z"/></svg></span>Messages</a><a href="/leaderboard"><span aria-hidden="true">♛</span>Leaderboard</a><a href="/profile" class="active" aria-current="page"><span aria-hidden="true">♙</span>Profile</a></nav>
+    <p class="bio" id="bio"></p>
+    <section class="profile-panel premium-social" aria-label="Social statistics">
+      <div class="profile-stat"><span>Followers</span><strong id="followers">—</strong></div>
+      <div class="profile-stat"><span>Likes</span><strong id="likes">—</strong></div>
+    </section>
+    <section class="profile-panel premium-game" aria-label="Forest Survival statistics">
+      <h2 class="game-title"><a href="/forest.html">
+        <span class="forest-icon" aria-hidden="true"><svg viewBox="0 0 48 42" fill="currentColor"><path opacity=".46" d="m24 7 6 10h-3l6 9h-5l5 8H15l5-8h-5l6-9h-3Z"/><path d="m10 4 7 12h-4l7 10h-5l6 10H0l6-10H1l6-10H3ZM39 6l6 11h-3l6 9h-4l4 10H29l5-10h-4l6-9h-4Z"/><path opacity=".72" d="M0 36q12-4 24 0t24 0v6H0Z"/></svg></span>
+        Forest Survival 3D
+      </a></h2>
+      <div class="premium-game-grid">
+        <div class="profile-stat"><span>Points</span><strong id="points">—</strong></div>
+        <div class="profile-stat"><span>Kills</span><strong id="kills">—</strong></div>
+        <div class="profile-stat"><span>Rank</span><strong id="rank">—</strong></div>
+      </div>
+    </section>
+    <p class="profile-status" id="status" role="status" aria-live="polite"></p>
+    <details class="profile-account">
+      <summary>Account</summary>
+      <p id="storageHint">Checking account…</p>
+      <a class="pbtn" id="signIn" href="/login" hidden>Sign in with Google</a>
+      <button type="button" class="pbtn signout" id="logout" hidden>Sign Out</button>
+    </details>
+  </section>
+</main>
+<nav class="profile-nav" aria-label="Main navigation">
+  <a href="/home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-home"/></svg>Home</a>
+  <a href="/messages"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-message"/></svg>Messages</a>
+  <a href="/leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-rank"/></svg>Leaderboard</a>
+  <a href="/profile" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-player"/></svg>Profile</a>
+</nav>
 <script>
 const $=id=>document.getElementById(id),key='dreamGamesGuestProfileV1';
 async function request(path,method='GET',data){const r=await fetch(path,{method,cache:'no-store',...(data===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});return {r,d:await r.json().catch(()=>({}))}}
@@ -30,4 +88,4 @@ async function stats(signedIn){try{const token=signedIn?null:localStorage.getIte
 async function socialStats(){try{const {r,d}=await request('/api/chat/social/me');if(r.ok){$('followers').textContent=d.followers;$('likes').textContent=d.likes;if(d.gameStats?.linked){$('points').textContent=d.gameStats.points;$('kills').textContent=d.gameStats.kills??'—';$('rank').textContent=d.gameStats.rank?'#'+d.gameStats.rank:'—'}}}catch{}}
 async function init(){try{const {r,d}=await request('/api/profile');let own;if(r.ok&&d.profile){own=d.profile;draw(own);$('account').textContent='Google account';$('storageHint').textContent=d.email?'Signed in as '+d.email:'Profile saved to your Google-linked account.';$('logout').hidden=false}else if(r.status===401){own=guestData();draw(own);$('account').textContent='Guest player';$('storageHint').textContent='Your guest profile is stored in this browser.';$('signIn').hidden=false}else throw Error('Unable to load profile. Refresh to try again.');$('edit').hidden=false;const params=new URLSearchParams(location.search);if(params.has('saved')){$('status').textContent=params.has('sync')?'Profile saved. Name updates may take a moment.':'Profile saved.';history.replaceState(null,'','/profile')}const signedIn=r.ok;await stats(signedIn);await socialStats();try{const token=signedIn?null:localStorage.getItem('dreamGamesLeaderboardToken');if(token&&own?.name){await request('/api/chat/social/sync','POST',{...own,leaderboardToken:token});await socialStats()}}catch{}}catch(e){$('status').textContent=e.message;$('account').textContent='Unavailable';$('storageHint').textContent='Account could not be loaded.'}}
 $('logout').onclick=async()=>{try{$('logout').disabled=true;const {r}=await request('/api/auth/logout','POST',{});if(!r.ok)throw Error();location.assign('/login')}catch{$('logout').disabled=false;$('status').textContent='Sign out failed. Try again.'}};init();document.addEventListener('visibilitychange',()=>{if(!document.hidden)socialStats()});setInterval(()=>{if(!document.hidden)socialStats()},30000);
-</script><script src="/presence.js" defer></script><script src="/profile-viewer.js" defer></script></body></html>
+</script><script src="/presence.js" defer></script><script src="/profile-viewer.js?v=arena-1" defer></script></body></html>
