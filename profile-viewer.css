@@ -292,3 +292,23 @@
   .profile-pic { width: 55px; }
   .edit { padding-inline: 6px; }
 }
+
+@media (min-width: 760px) and (max-height: 1000px) {
+  .profile-brand { padding-block: 14px 20px; }
+  .profile-brand a { font-size: 30px; }
+  .profile-brand a svg { width: 48px; }
+  .fighter-stage { height: clamp(208px, 34vh, 300px); }
+  .profile-pic { width: 112px; }
+  .profile-identity { margin-top: -37px; }
+  .profile-name h1 { font-size: 35px; }
+  .bio { margin-block: 10px 15px; font-size: 19px; }
+  .premium-social { padding-block: 11px; }
+  .premium-game { margin-top: 14px; padding-block: 12px; }
+  .game-title a { font-size: 28px; }
+  .forest-icon { width: 60px; }
+  .premium-game-grid { padding-top: 11px; }
+  .profile-stat { font-size: 18px; }
+  .profile-stat strong { font-size: 26px; }
+  .profile-nav a { min-height: 61px; font-size: 15px; }
+  .profile-nav svg { width: 29px; }
+}
