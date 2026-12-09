@@ -58,6 +58,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  P.skin.specularColor=new BABYLON.Color3(.08,.065,.055);P.skin.specularPower=32;
  for(const m of [P.team,P.trim,P.cloth,P.pocket,P.hair,P.white,seam,fold])m.specularColor=new BABYLON.Color3(.055,.055,.055);
 
+ let faceRows;
  const lip = detailed ? mat(prefix+'Lip',blue?'#975c54':'#884e47') : P.trim;
  const eyelid = detailed ? mat(prefix+'Eyelid',blue?'#926350':'#734737') : P.skin;
  if(detailed){
@@ -117,7 +118,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  if(detailed){
   head.scaling.set(.96,.98,.96);
   const jaw=blue?.079:.088;
-  L('face',head,0,0,0,[[-.151,.028,.037,.037],[-.140,.048,.062,.029],[-.115,jaw,.084,.019],[-.083,jaw+.017,.099,.009],[-.051,.109,.106,.006],[-.025,.117,.112,.004],[.004,.119,.111],[.024,.116,.106,.001],[.050,.120,.105],[.079,.119,.104,-.004],[.108,.106,.095,-.012],[.137,.084,.083,-.015],[.154,.047,.052,-.015]],P.skin,1,36);
+  faceRows=[[-.151,.028,.037,.037],[-.140,.048,.062,.029],[-.115,jaw,.084,.019],[-.083,jaw+.017,.099,.009],[-.051,.109,.106,.006],[-.025,.117,.112,.004],[.004,.119,.111],[.024,.116,.106,.001],[.050,.120,.105],[.079,.119,.104,-.004],[.108,.106,.095,-.012],[.137,.084,.083,-.015],[.154,.047,.052,-.015]];
+  L('face',head,0,0,0,faceRows,P.skin,1,36);
   S('noseBridge',head,0,-.008,.116,.025,.080,.033,P.skin,'sphere',-.26);
   S('noseTip',head,0,-.040,.136,blue?.029:.036,.024,.028,P.skin);
   S('lowerLip',head,0,-.084,.106,.054,.008,.016,lip);
@@ -166,7 +168,17 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
     const hairline=.061+.027*front-.086*back+.007*front*Math.sin(5*azimuth+.6);
     const width=Math.cos(progress*1.546);
     const lift=Math.sin(progress*Math.PI/2);
-    positions.push(.128*width*Math.cos(azimuth),hairline+(.183-hairline)*lift,-.013+.121*width*Math.sin(azimuth));
+    const height=hairline+(.183-hairline)*lift;
+    const upper=faceRows.findIndex(r=>r[0]>=height);
+    let rx=.128*width, rz=.121*width, center=-.013;
+    if(upper>0){
+     const a=faceRows[upper-1], b=faceRows[upper];
+     const t=(height-a[0])/(b[0]-a[0]);
+     center=(a[3]||0)*(1-t)+(b[3]||0)*t;
+     rx=Math.max(rx,a[1]*(1-t)+b[1]*t+.008);
+     rz=Math.max(rz,a[2]*(1-t)+b[2]*t+.008);
+    }
+    positions.push(rx*Math.cos(azimuth),height,center+rz*Math.sin(azimuth));
    }
   }
   for(let row=0;row<rows;row++){
