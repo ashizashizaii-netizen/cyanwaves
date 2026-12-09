@@ -213,7 +213,15 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
     [-.009,.026,.030,.021],[.023,.028,.044,0],
     [.047,.020,.039,-.022],[.058,.005,.014,-.039]
    ],index%3===1?chestnut:P.hair,.95,12);
-   lock.rotation.z=-.48+.15*t;
+   if(blue){
+    lock.rotation.z=-.48+.15*t;
+   }else{
+    const lift=Math.sin((t+.13)*Math.PI);
+    lock.position.y+=.011*lift-.015*t;
+    lock.position.z+=.013*Math.sin(index*1.8);
+    lock.scaling.set(1.12-.25*t,.79+.27*lift,.94+.12*lift);
+    lock.rotation.set(.12+.18*t,-.25+.45*t,-.83+.72*t);
+   }
   }
   if(!blue)L('headband',head,0,0,-.012,[[.076,.123,.111],[.080,.129,.118],[.094,.128,.118],[.099,.123,.112]],P.team,1,32);
  }else{
@@ -227,7 +235,19 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  for(const side of [-1,1]){
  const a=pivot('Shoulder'+side,body,side*(detailed?.234:.265),.49,0);arms.push(a);
  L('upperSleeve'+side,a,0,0,0,detailed?[[-.286,.072,.076],[-.253,.077,.084],[-.204,.083,.088],[-.151,.089,.094],[-.087,.094,.100],[-.034,.093,.099],[.017,.082,.092],[.052,.056,.061]]:[[-.298,.081,.087],[-.252,.088,.095],[-.16,.101,.104],[-.065,.106,.105],[.012,.102,.098],[.055,.078,.077]],P.team,detailed?1:.72);
- S('sleeveStripe'+side,a,side*.099,-.13,0,.018,detailed?.13:.21,detailed?.045:.105,P.white,detailed?'sphere':'box');
+ if(detailed){
+  // Sample the sleeve rings so the insignia follows the outer arm through rotation.
+  const badgeRows=[[-.204,.083,.088,.12],[-.151,.089,.094,.32],[-.087,.094,.100,.24],[-.073,.094,.100,.10]];
+  const paths=badgeRows.map(([height,width,depth,halfArc])=>
+   [-1,0,1].map(step=>{
+    const angle=.18+step*halfArc;
+    return new BABYLON.Vector3(side*(width+.0015)*Math.cos(angle),height,(depth+.0015)*Math.sin(angle));
+   }));
+  const badge=BABYLON.MeshBuilder.CreateRibbon(prefix+'SleeveBadge'+side,{pathArray:paths,sideOrientation:BABYLON.Mesh.DOUBLESIDE},scene);
+  badge.parent=a;
+  badge.material=P.white;
+  badge.isPickable=false;
+ }else S('sleeveStripe'+side,a,side*.099,-.13,0,.018,.21,.105,P.white,'box');
  const e=pivot('Elbow'+side,a,0,-.26,0);elbows.push(e);
  L('forearm'+side,e,0,0,0,detailed?[[-.247,.050,.055],[-.207,.054,.060],[-.16,.061,.067],[-.106,.071,.074],[-.047,.078,.079],[.012,.082,.081],[.061,.080,.077]]:[[-.245,.051,.057],[-.21,.063,.065],[-.12,.077,.081],[-.035,.087,.09],[.05,.082,.086]],detailed&&blue?P.team:blue?P.white:P.skin,detailed?.96:.8);
  L('cuff'+side,e,0,0,0,[[-.245,.059,.062],[-.222,.066,.069],[-.205,.067,.070]],blue?P.trim:P.cloth,.72);
@@ -244,8 +264,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  const l=pivot('Hip'+side,body,side*.115,-.055,0);legs.push(l);
  if(detailed){
   if(blue)S('sleeveFold'+side,e,0,-.11,.078,.10,.012,.018,P.trim,'sphere',0,0,side*.20);
-  S('thighFold'+side,l,side*.032,-.13,.122,.107,.015,.021,fold,'sphere',0,0,side*.23);
-  S('kneeFold'+side,l,0,-.32,.102,.120,.016,.022,fold,'sphere',0,0,-side*.15);
+  S('thighFold'+side,l,side*.032,-.13,.119,.099,.012,.016,fold,'sphere',0,0,side*.23);
+  S('kneeFold'+side,l,0,-.32,.100,.102,.011,.016,fold,'sphere',0,0,-side*.15);
  }
  L('thigh'+side,l,0,0,0,detailed?[[-.393,.082,.095],[-.348,.089,.105],[-.296,.091,.112],[-.244,.100,.118],[-.177,.110,.127],[-.101,.119,.132],[-.051,.121,.126],[.031,.099,.108]]:[[-.415,.104,.112],[-.36,.116,.122],[-.30,.112,.127],[-.23,.118,.123],[-.14,.125,.137],[-.04,.131,.136],[.055,.108,.119]],P.cloth);
  L('cargo'+side,l,side*.106,0,0,[[-.28,.043,.09],[-.25,.05,.098],[-.12,.05,.098],[-.10,.039,.085]],P.pocket,.54);S('pocketFlap'+side,l,side*.145,-.13,0,.025,.045,.17,fold,'box');
@@ -255,7 +275,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  const foot=pivot('Ankle'+side,k,0,-.34,0);feet.push(foot);
  if(detailed){
   L('trouserCuff'+side,k,0,-.31,0,[[-.033,.071,.084],[-.026,.075,.089],[-.011,.076,.090],[.002,.074,.088]],P.cloth,.87);
-  S('shinFold'+side,k,0,-.233,.103,.115,.018,.017,fold,'sphere',0,0,side*.20);
+  S('shinFold'+side,k,0,-.233,.101,.098,.013,.015,fold,'sphere',0,0,side*.20);
   S('bootTongue'+side,foot,0,-.013,.105,.083,.099,.026,P.trim,'sphere',-.48);
  }
  L('shoe'+side,foot,0,.34,.052,[[-.416,.105,.151],[-.389,.103,.15],[-.35,.10,.133],[-.31,.082,.094,-.025],[-.28,.073,.081,-.035]],P.team,.64);L('sole'+side,foot,0,.34,.052,[[-.447,.099,.148],[-.438,.112,.159],[-.409,.109,.156]],P.sole,.6);S('toe'+side,foot,0,-.033,.158,.179,.061,.095,detailed?P.trim:P.white);S('outsole'+side,foot,0,-.106,.052,.20,.014,.30,rubber,'box');
