@@ -1285,6 +1285,13 @@ function syncAnimalAnimationSpeed(e,mode,dt){
  }
  active.speedRatio=BABYLON.Scalar.Lerp(active.speedRatio,ratio,Math.min(1,dt*8));
 }
+function encounterSpeed(type, playerSpeed) {
+  const walk = PLAYER_GAIT.walk.speed, run = PLAYER_GAIT.run.speed;
+  const pace = Math.max(0, Math.min(1, (playerSpeed - walk) / (run - walk)));
+  const walkRatio = [1.15, 1.04, 1.18, 1.12][type];
+  const runRatio = [1.03, .86, 1.02, 1][type];
+  return walk * walkRatio * (1 - pace) + run * runRatio * pace;
+}
 function beginAnimalAttack(e){
  const timing=animalAttackTiming[e.type];
  e.attackActive=true;e.attackElapsed=0;e.attackHit=false;e.speed=0;
@@ -1304,7 +1311,17 @@ function beginAnimalAttack(e){
 function updateAnimalAttack(e,dt,dist){
  if(!e.attackActive)return;
  const timing=animalAttackTiming[e.type];
+ const previous=e.attackElapsed;
  e.attackElapsed+=dt;
+ // Advance along the committed heading only during the final approach to contact.
+ const approachStart=timing.hit*.55;
+ const advanceTime=Math.max(0,Math.min(e.attackElapsed,timing.hit)-Math.max(previous,approachStart));
+ const travel=Math.min(Math.max(0,dist-e.bodyLength-.46),advanceTime*PLAYER_GAIT.walk.speed*[0,.45,1.15,.85][e.type]);
+ if(travel>0){
+   e.node.position.x+=Math.sin(e.node.rotation.y)*travel;
+   e.node.position.z+=Math.cos(e.node.rotation.y)*travel;
+   snapAnimalToTerrain(e);
+ }
  animalAttackPose(e,dt);
  if(!e.attackHit&&e.attackElapsed>=timing.hit){
    e.attackHit=true;
@@ -1584,14 +1601,14 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
    const toward=Math.atan2(dx,dz),away=toward+Math.PI;
    if(!hostile){
      e.aiState='flee';e.dir=away+Math.sin(e.phase*.37)*.32;
-     mode='run';speed=4.3;
+     mode='run';speed=encounterSpeed(e.type,actualMoveSpeed);
    }else{
      if(!e.attackActive){
        const tiger=e.type===2;
        const strikeRange=e.bodyLength+[0,1.05,1.35,1.5][e.type];
        const ready=e.attack<=0;
        e.dir=toward;
-       mode='run';speed=2.65;
+       mode='run';speed=encounterSpeed(e.type,actualMoveSpeed);
        if(e.type>=2){
          const vx=dt>0?(player.position.x-beforeX)/dt:0;
          const vz=dt>0?(player.position.z-beforeZ)/dt:0;
@@ -1611,7 +1628,7 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
            const lead=Math.min(.85,dist/9);
            e.aiState='intercept';
            e.dir=Math.atan2(dx+vx*lead,dz+vz*lead);
-           speed=Math.min(7.25,4.9+actualMoveSpeed*.34);
+           speed=encounterSpeed(e.type,actualMoveSpeed)*1.06;
          }else if(dist<6.5&&(!ready||threatened)){
            const radius=swordReach(e)+(tiger?.65:.15);
            const correction=Math.max(-.55,Math.min(.55,(dist-radius)*.38));
@@ -1619,7 +1636,7 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
            speed=tiger?3.9:3.3;
          }else{
            e.aiState='chase';
-           speed=tiger?5.15:Math.min(5.95,4.7+actualMoveSpeed*.2);
+           speed=encounterSpeed(e.type,actualMoveSpeed);
          }
        }
        const canStrike=e.type===1?dist<strikeRange:e.aiState==='strike';
