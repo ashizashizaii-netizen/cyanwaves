@@ -78,7 +78,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  L('jacket',body,0,0,0,jacketRows,P.team,.82,16,detailed?(blue?P.white:P.cloth):undefined);
  if(!detailed)L('shirt',body,0,0,.149,[[.075,.093,.022],[.19,.11,.031],[.39,.12,.041],[.51,.108,.033],[.55,.062,.024]],blue?P.white:P.cloth,.67);
  L('hem',body,0,0,0,detailed?[[.025,.181,.131],[.045,.195,.145],[.074,.203,.148],[.097,.199,.144]]:[[.035,.204,.145],[.045,.215,.151],[.095,.223,.166],[.105,.218,.163]],blue?P.white:P.cloth);
- L('hood',body,0,0,-.105,[[.40,.085,.045,-.05],[.44,.16,.085,-.047],[.50,.185,.095,-.026],[.55,.15,.082],[.60,.105,.055]],blue?P.white:P.cloth,.78);
+ L('hood',body,0,0,-.105,detailed&&!blue?[[.392,.046,.024,-.054],[.409,.087,.041,-.052],[.436,.128,.064,-.047],[.470,.153,.076,-.038],[.503,.163,.082,-.025],[.536,.151,.075,-.012],[.560,.135,.064],[.578,.109,.052],[.588,.089,.043]]:[[.40,.085,.045,-.05],[.44,.16,.085,-.047],[.50,.185,.095,-.026],[.55,.15,.082],[.60,.105,.055]],blue?P.white:P.cloth,.78,detailed&&!blue?32:16);
  // Fitted rear chevron, following the jacket surface, not a floating crossed box.
  if(blue){
   const points=[[-.205,.39,-.136],[-.025,.23,-.172],[0,.255,-.177],[.025,.23,-.172],[.205,.39,-.136],[.16,.28,-.155],[0,.135,-.173],[-.16,.28,-.155]];
@@ -234,7 +234,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  const arms=[],legs=[],knees=[],elbows=[],hands=[],feet=[];
  for(const side of [-1,1]){
  const a=pivot('Shoulder'+side,body,side*(detailed?.234:.265),.49,0);arms.push(a);
- L('upperSleeve'+side,a,0,0,0,detailed?[[-.286,.072,.076],[-.253,.077,.084],[-.204,.083,.088],[-.151,.089,.094],[-.087,.094,.100],[-.034,.093,.099],[.017,.082,.092],[.052,.056,.061]]:[[-.298,.081,.087],[-.252,.088,.095],[-.16,.101,.104],[-.065,.106,.105],[.012,.102,.098],[.055,.078,.077]],P.team,detailed?1:.72);
+ L('upperSleeve'+side,a,0,0,0,detailed&&!blue?[[-.241,.083,.087],[-.238,.086,.090],[-.229,.086,.090],[-.217,.084,.089],[-.204,.083,.088],[-.151,.089,.094],[-.087,.094,.100],[-.034,.093,.099],[.017,.082,.092],[.052,.056,.061]]:detailed?[[-.286,.072,.076],[-.253,.077,.084],[-.204,.083,.088],[-.151,.089,.094],[-.087,.094,.100],[-.034,.093,.099],[.017,.082,.092],[.052,.056,.061]]:[[-.298,.081,.087],[-.252,.088,.095],[-.16,.101,.104],[-.065,.106,.105],[.012,.102,.098],[.055,.078,.077]],P.team,detailed?1:.72);
  if(detailed){
   // Sample the sleeve rings so the insignia follows the outer arm through rotation.
   const badgeRows=[[-.204,.083,.088,.12],[-.151,.089,.094,.32],[-.087,.094,.100,.24],[-.073,.094,.100,.10]];
@@ -249,7 +249,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   badge.isPickable=false;
  }else S('sleeveStripe'+side,a,side*.099,-.13,0,.018,.21,.105,P.white,'box');
  const e=pivot('Elbow'+side,a,0,-.26,0);elbows.push(e);
- L('forearm'+side,e,0,0,0,detailed?[[-.247,.050,.055],[-.207,.054,.060],[-.16,.061,.067],[-.106,.071,.074],[-.047,.078,.079],[.012,.082,.081],[.061,.080,.077]]:[[-.245,.051,.057],[-.21,.063,.065],[-.12,.077,.081],[-.035,.087,.09],[.05,.082,.086]],detailed&&blue?P.team:blue?P.white:P.skin,detailed?.96:.8);
+ L('forearm'+side,e,0,0,0,detailed?[[-.247,.050,.055],[-.207,.054,.060],[-.16,.061,.067],[-.106,.071,.074],[-.047,.078,.079],[.012,blue?.082:.075,blue?.081:.074],[.061,blue?.080:.060,blue?.077:.059]]:[[-.245,.051,.057],[-.21,.063,.065],[-.12,.077,.081],[-.035,.087,.09],[.05,.082,.086]],detailed&&blue?P.team:blue?P.white:P.skin,detailed?.96:.8);
  L('cuff'+side,e,0,0,0,[[-.245,.059,.062],[-.222,.066,.069],[-.205,.067,.070]],blue?P.trim:P.cloth,.72);
  // The wrist follows a two-bone arm solve; fingers are curved around the grip.
  const hand=pivot('Wrist'+side,body,0,0,0);hands.push(hand);
