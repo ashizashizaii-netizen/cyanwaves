@@ -107,12 +107,12 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  else S('neck',body,0,.61,0,.125,.15,.13,P.skin,'cylinder');
  const head=pivot('Head',body,0,.76,0);
  if(detailed){
-  head.scaling.set(blue?.85:.88,.86,.90);
+  head.scaling.set(.96,.98,.96);
   const jaw=blue?.079:.088;
   L('face',head,0,0,0,[[-.151,.028,.037,.037],[-.140,.048,.062,.029],[-.115,jaw,.084,.019],[-.083,jaw+.017,.099,.009],[-.051,.109,.106,.006],[-.025,.117,.112,.004],[.004,.119,.111],[.024,.116,.106,.001],[.050,.120,.105],[.079,.119,.104,-.004],[.108,.106,.095,-.012],[.137,.084,.083,-.015],[.154,.047,.052,-.015]],P.skin,1,36);
   S('noseBridge',head,0,-.008,.116,.025,.080,.033,P.skin,'sphere',-.26);
   S('noseTip',head,0,-.040,.136,blue?.029:.036,.024,.028,P.skin);
-  S('lowerLip',head,0,-.084,.106,.051,.009,.018,lip);
+  S('lowerLip',head,0,-.084,.106,.054,.008,.016,lip);
   S('upperLip',head,0,-.076,.107,.052,.007,.016,lip);
   S('mouthLine',head,0,-.079,.117,.049,.0026,.005,eyelid);
   for(const side of [-1,1]){
@@ -125,8 +125,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
    const eye = pivot('Eye'+side,head,x,.019,.111);
    eye.rotation.y=angle;
    S('eyeSocket',eye,0,0,0,.051,.024,.016,eyelid);
-   S('eyeWhite',eye,0,0,.007,.044,.017,.011,P.white);
-   S('iris',eye,-side*.002,0,.012,.015,.015,.006,P.eye);
+   S('eyeWhite',eye,0,0,.007,.044,.016,.011,P.white);
+   S('iris',eye,-side*.002,0,.013,.017,.016,.006,P.eye);
    S('pupil',eye,-side*.002,0,.015,.007,.009,.003,P.hair);
    S('eyeCatchlight',eye,-side*.002-.003,.003,.017,.003,.003,.002,P.white);
    S('upperLid',eye,0,.009,.007,.046,.006,.009,P.skin,'sphere',0,0,side*.09);
@@ -155,7 +155,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
     const azimuth=index*Math.PI*2/segments;
     const front=Math.max(0,Math.sin(azimuth));
     const back=Math.max(0,-Math.sin(azimuth));
-    const hairline=.062+.027*front-.086*back;
+    const hairline=.061+.027*front-.086*back+.007*front*Math.sin(5*azimuth+.6);
     const width=Math.cos(progress*1.546);
     const lift=Math.sin(progress*Math.PI/2);
     positions.push(.128*width*Math.cos(azimuth),hairline+(.183-hairline)*lift,-.013+.121*width*Math.sin(azimuth));
@@ -182,9 +182,17 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   data.positions=positions;data.indices=indices;data.normals=normals;
   data.applyToMesh(scalp);
   scalp.parent=head;scalp.material=P.hair;
-  for(let index=0;index<7;index++){
-   const x=(index-3)*.024;
-   S('crownSweep'+index,head,x,.148+(.014*(1-Math.abs(index-3)/3)),.004,.034,.062,.151,blue&&index===2?P.trim:P.hair,'sphere',.14,.22,-.22);
+  const chestnut=mat(prefix+'HairSheen',blue?'#392c29':'#302523');
+  for(let index=0;index<9;index++){
+   const t=index/8;
+   const x=(t-.5)*.202;
+   const arch=Math.sin(t*Math.PI);
+   const lock=L('sweptFringe'+index,head,x,.132+.022*arch,.043+.022*arch,[
+    [-.059,.002,.004,.042],[-.038,.015,.015,.035],
+    [-.009,.026,.030,.021],[.023,.028,.044,0],
+    [.047,.020,.039,-.022],[.058,.005,.014,-.039]
+   ],index%3===1?chestnut:P.hair,.95,12);
+   lock.rotation.z=-.48+.15*t;
   }
   if(!blue)L('headband',head,0,0,-.012,[[.076,.123,.111],[.080,.129,.118],[.094,.128,.118],[.099,.123,.112]],P.team,1,32);
  }else{
@@ -225,6 +233,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  L('shin'+side,k,0,0,0,detailed?[[-.358,.068,.081],[-.325,.076,.087],[-.282,.076,.096],[-.232,.083,.106],[-.176,.090,.110],[-.119,.093,.107],[-.061,.092,.100],[.006,.083,.093],[.051,.079,.088]]:[[-.36,.083,.090],[-.325,.102,.110],[-.285,.108,.116],[-.24,.103,.114],[-.19,.114,.125],[-.125,.108,.120],[-.065,.112,.119],[-.02,.111,.116],[.07,.106,.112]],P.cloth);
  const foot=pivot('Ankle'+side,k,0,-.34,0);feet.push(foot);
  if(detailed){
+  L('trouserCuff'+side,k,0,-.31,0,[[-.033,.071,.084],[-.026,.075,.089],[-.011,.076,.090],[.002,.074,.088]],P.cloth,.87);
   S('shinFold'+side,k,0,-.233,.103,.115,.018,.017,fold,'sphere',0,0,side*.20);
   S('bootTongue'+side,foot,0,-.013,.105,.083,.099,.026,P.trim,'sphere',-.48);
  }
