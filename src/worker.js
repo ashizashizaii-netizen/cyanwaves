@@ -1,3 +1,4 @@
+import { messagesStore } from "./messages.js";
 import { ArenaLobby, arenaLobby } from "./arena-lobby.js";
 export { ArenaLobby };
 import { ArenaCombat, arenaCombat } from "./arena-combat.js";
@@ -31,6 +32,7 @@ export class LeaderboardStore extends DurableObject {
  async fetch(request){
   const path=new URL(request.url).pathname;
   try{
+   if(path==="/message-center")return messagesStore(this.authStorage,await request.json());
 
 
    if(path==="/internal/social-ranking"){
@@ -406,6 +408,47 @@ async function publicChat(request,env,url){
  if(!fresh)return result;const h=new Headers(result.headers);h.append("Set-Cookie",authCookie("__Host-dream_chat",guest,2592000));return new Response(result.body,{status:result.status,headers:h});
 }
 
+async function messageCenter(request,env,url){
+ if(request.method!=="POST")return boardJson({error:"Method not allowed"},405);
+ if(!env.LEADERBOARD)return boardJson({error:"Messages unavailable"},503);
+ const admin=url.pathname==="/api/messages/moderate";
+ if(admin&&(!env.CHAT_ADMIN_SECRET||request.headers.get("Authorization")!=="Bearer "+env.CHAT_ADMIN_SECRET))return boardJson({error:"Forbidden"},403);
+ if(!admin&&request.headers.get("Origin")!==url.origin)return boardJson({error:"Cross-origin request rejected"},403);
+ const session=cookie(request,"__Host-dream_session");
+ if(!admin&&(!session||!/^[a-f0-9]{64}$/.test(session)))return boardJson({error:"Sign in to use group and personal messages"},401);
+ if(!(request.headers.get("Content-Type")||"").startsWith("application/json"))return boardJson({error:"JSON required"},415);
+ const raw=await request.text();
+ if(raw.length>20000)return boardJson({error:"Request too large"},413);
+ let body;
+ try{body=JSON.parse(raw)}catch{return boardJson({error:"Invalid request"},400);}
+ if(!body||typeof body!=="object")return boardJson({error:"Invalid request"},400);
+ const store=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-message-center-v1"));
+ if(admin)return store.fetch("https://internal/message-center",{method:"POST",body:JSON.stringify({op:"moderate",action:body.action,id:body.id})});
+ if(typeof body.op!=="string")return boardJson({error:"Invalid request"},400);
+ const auth=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("google-auth-sessions-v1"));
+ const account=await auth.fetch("https://internal/auth-session",{method:"POST",body:JSON.stringify({session,chatIdentity:true,profileRead:true})});
+ if(!account.ok)return boardJson({error:"Sign in to use group and personal messages"},account.status===401?401:503);
+ const identity=await account.json();
+ if(typeof identity.chatId!=="string")return boardJson({error:"Sign in required"},401);
+ const actor=(await chatHash("google:"+identity.chatId)).slice(0,24);
+ const moderator=(env.MESSAGE_MODERATOR_IDS||"").split(/[\s,]+/).includes(actor);
+ if(body.op==="moderate"&&!moderator)return boardJson({error:"Forbidden"},403);
+ const act=data=>store.fetch("https://internal/message-center",{method:"POST",body:JSON.stringify({...data,actor,moderator,name:boardName(identity.name)||"Player"})});
+ const result=await act(body);
+ if(body.op!=="voice-join"||!result.ok)return result;
+ const fallback=[{urls:"stun:stun.cloudflare.com:3478"}];
+ if(!env.TURN_KEY_ID||!env.TURN_KEY_API_TOKEN)return boardJson({iceServers:fallback,relay:false});
+ try{
+  const key=encodeURIComponent(env.TURN_KEY_ID);
+  const turn=await fetch("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",{
+   method:"POST",headers:{Authorization:"Bearer "+env.TURN_KEY_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({ttl:86400}),
+   signal:AbortSignal.timeout(4000)
+  });
+  if(turn.ok){const {iceServers}=await turn.json();if(Array.isArray(iceServers))return boardJson({iceServers,relay:true});}
+ }catch{}
+ return boardJson({iceServers:fallback,relay:false});
+}
+
 const forestModelSources = new Map([
   [
     "/api/forest/models/doe.glb",
@@ -446,6 +489,7 @@ export default {
     if(url.pathname === "/api/arena/lobby") return arenaLobby(request,env);
     if(url.pathname === "/api/arena/combat") return arenaCombat(request,env);
     if (["/auth/google","/auth/google/callback"].includes(url.pathname)) return googleAuth(request,env,url);
+    if(["/api/messages","/api/messages/moderate"].includes(url.pathname))return messageCenter(request,env,url);
     if(url.pathname==="/api/chat/avatar"){
       if(request.method!=="GET")return boardJson({error:"Method not allowed"},405);
       const target=url.searchParams.get("id");if(!/^[a-f0-9]{24}$/.test(target||""))return boardJson({error:"Invalid profile"},400);

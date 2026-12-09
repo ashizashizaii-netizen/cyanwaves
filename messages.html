@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#100d17"><title>Messages | Dream Games</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/messages.css"></head>
+<body>
+<main class="messages-shell">
+  <header class="messages-header"><div><a href="/home" class="messages-brand">Dream Games</a><h1>Messages</h1></div><a class="messages-avatar" href="/profile" aria-label="My profile">◎</a></header>
+  <div id="message-tabs" class="message-tabs" role="tablist" aria-label="Message types">
+    <button type="button" role="tab" aria-selected="true" aria-controls="groups" id="groups-tab">Groups</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="personal" id="personal-tab" tabindex="-1">Personal</button>
+  </div>
+  <div id="lists" class="message-lists">
+    <section id="groups" role="tabpanel" aria-labelledby="groups-tab">
+      <a class="conversation public-room" href="/chat"><span class="conversation-icon">#</span><span><strong>Public Chat</strong><small>Open to everyone</small></span><span aria-hidden="true">›</span></a>
+      <div id="invites"></div><div id="group-list"></div>
+    </section>
+    <section id="personal" role="tabpanel" aria-labelledby="personal-tab" hidden><button type="button" id="my-id" class="message-id" hidden>Copy my user ID</button><div id="personal-list"></div></section>
+    <button type="button" id="moderation" hidden>Reported messages</button>
+    <p id="list-status" role="status"></p>
+    <a class="message-action" href="/login" id="sign-in" hidden>Sign in</a>
+    <button class="message-action create-action" id="new-conversation" type="button" disabled aria-label="New group">+</button>
+  </div>
+  <section id="conversation" class="conversation-panel" hidden>
+    <header class="conversation-head"><button type="button" id="back" aria-label="Back to messages">‹</button><h2 id="conversation-name"></h2><button type="button" id="members" hidden>Group</button><button type="button" id="join-voice" hidden>Join voice</button></header>
+    <div id="voice-panel" class="voice-panel" hidden><div><strong id="voice-title">Voice room</strong><small id="voice-people"></small></div><button type="button" id="mic">Unmute</button><button type="button" id="leave-voice">Leave</button><div id="voice-audio"></div></div>
+    <div id="posts" class="posts" role="log" aria-label="Conversation"></div>
+    <p id="conversation-status" role="status"></p>
+    <form id="composer" class="message-composer"><input id="body" maxlength="500" autocomplete="off" aria-label="Message" placeholder="Write a message" required><button class="message-action" type="submit">Send</button></form>
+  </section>
+</main>
+<nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/messages" class="active" aria-current="page"><span aria-hidden="true">◌</span>Messages</a><a href="/leaderboard"><span aria-hidden="true">♛</span>Leaderboard</a><a href="/profile"><span aria-hidden="true">♙</span>Profile</a></nav>
+<dialog id="actions" class="message-dialog"><header><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close">×</button></header><div id="dialog-body"></div><p id="dialog-status" role="status"></p></dialog>
+<script type="module" src="/messages-ui.js"></script>
+</body></html>
