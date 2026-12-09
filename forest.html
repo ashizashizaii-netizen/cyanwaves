@@ -1330,9 +1330,14 @@ const enemies=[],drops=[];const animalTypes=[{name:'Deer',color:'#aa8753',hp:35,
 const encounterZByZone=[
  [-83,-54,-25,4,33,55],
  [82,112,143,174,205,235],
- [272,303,334,365,396,426],
+ [272,303,350,350,396,426],
  [465,501,537,572]
 ];
+const tigerPairZ = encounterZByZone[2][2];
+function inTigerPairEncounter(position) {
+  return Math.abs(position.z - tigerPairZ) <= 15 &&
+    Math.abs(position.x - forestPathX(position.z)) <= 18;
+}
 function findEncounterSite(zBase,zone,j){
  const minZone=MAP_START+zone*(MAP_END-MAP_START)/4+8;
  const maxZone=MAP_START+(zone+1)*(MAP_END-MAP_START)/4-8;
@@ -1340,7 +1345,8 @@ function findEncounterSite(zBase,zone,j){
  let fallback=null,best=-Infinity;
  for(let attempt=0;attempt<95;attempt++){
    const z=Math.max(minZone,Math.min(maxZone,zBase+(rand()-.5)*13));
-   const side=(attempt+j+zone)%2===0?1:-1;
+   const paired = zone === 2 && zBase === tigerPairZ;
+   const side = paired ? (j === 2 ? -1 : 1) : ((attempt+j+zone)%2===0?1:-1);
    const x=forestPathX(z)+side*(5.2+rand()*6.4);
    const groundY=terrainHeight(x,z);
    const near=nearbyTrees({x,z},6.2);
@@ -1371,7 +1377,7 @@ function spawn(){
    const site=findEncounterSite(encounterZByZone[type][j],type,j);
    if(!site){console.warn('[Forest Survival] no safe animal spawn site',type,j);continue;}
    const {x,z}=site;
-   const a=animalTypes[type];const node=new BABYLON.TransformNode(a.name,scene);node.position.set(x,terrainHeight(x,z)+.018,z);const body=sphere('animal',type===0?1.6:2.15,animalMats[type],node,1);body.scaling.z=1.4;sphere('animal head',type===0?.9:1.15,animalMats[type],node,1.5).position.z=.85;const legs=[];for(const xLeg of [-.48,.48])for(const zLeg of [-.65,.65]){const pivot=new BABYLON.TransformNode('animalLegPivot',scene);pivot.parent=node;pivot.position.set(xLeg,.8,zLeg);cylinder('animalLeg',.8,.23,animalMats[type],pivot,-.38);legs.push(pivot)}if(type===0){for(const xAntler of [-.22,.22]){const antler=cylinder('antler',.65,.07,bark,node,2.25);antler.position.x=xAntler}}if(type===2){for(let stripe=0;stripe<4;stripe++){const st=cylinder('stripe',.06,1.3,bark,node,1.3);st.rotation.x=Math.PI/2;st.position.z=(stripe-1.5)*.36}}if(type===3)sphere('mane',1.45,bark,node,1.48).position.z=.68;const enemy={node,legs,type,hp:a.hp,dir:rand()*6.28,t:0,attack:0,phase:rand()*6.28,mode:'idle',speed:0,alerted:false,homeX:x,homeZ:z,bodyWidth:[.58,1.05,.83,.94][type],bodyLength:[1.05,1.35,1.43,1.48][type]};enemies.push(enemy);snapAnimalToTerrain(enemy);attachAnimalAsset(enemy)}}// Ground-plane collision: animals use oriented elliptical body footprints,
+   const a=animalTypes[type];const node=new BABYLON.TransformNode(a.name,scene);node.position.set(x,terrainHeight(x,z)+.018,z);const body=sphere('animal',type===0?1.6:2.15,animalMats[type],node,1);body.scaling.z=1.4;sphere('animal head',type===0?.9:1.15,animalMats[type],node,1.5).position.z=.85;const legs=[];for(const xLeg of [-.48,.48])for(const zLeg of [-.65,.65]){const pivot=new BABYLON.TransformNode('animalLegPivot',scene);pivot.parent=node;pivot.position.set(xLeg,.8,zLeg);cylinder('animalLeg',.8,.23,animalMats[type],pivot,-.38);legs.push(pivot)}if(type===0){for(const xAntler of [-.22,.22]){const antler=cylinder('antler',.65,.07,bark,node,2.25);antler.position.x=xAntler}}if(type===2){for(let stripe=0;stripe<4;stripe++){const st=cylinder('stripe',.06,1.3,bark,node,1.3);st.rotation.x=Math.PI/2;st.position.z=(stripe-1.5)*.36}}if(type===3)sphere('mane',1.45,bark,node,1.48).position.z=.68;const enemy={node,legs,type,pairedTiger:type===2 && encounterZByZone[type][j]===tigerPairZ,flankSide:type===2 && encounterZByZone[type][j]===tigerPairZ?(j===2?-1:1):0,hp:a.hp,dir:rand()*6.28,t:0,attack:0,phase:rand()*6.28,mode:'idle',speed:0,alerted:false,homeX:x,homeZ:z,bodyWidth:[.58,1.05,.83,.94][type],bodyLength:[1.05,1.35,1.43,1.48][type]};enemies.push(enemy);snapAnimalToTerrain(enemy);attachAnimalAsset(enemy)}}// Ground-plane collision: animals use oriented elliptical body footprints,
 // not a single oversized sphere. This is a practical approximation to model shape.
 function separateCircles(a,b,minDist){let dx=a.x-b.x,dz=a.z-b.z,dist=Math.hypot(dx,dz);if(dist>=minDist)return false;if(dist<.0001){dx=.001;dz=0;dist=.001}const amount=(minDist-dist)/dist;a.x+=dx*amount;a.z+=dz*amount;return true}
 function separateFromAnimal(position,e,margin){const angle=e.node.rotation.y,sn=Math.sin(angle),cs=Math.cos(angle);let dx=position.x-e.node.position.x,dz=position.z-e.node.position.z;const lateral=cs*dx-sn*dz,forward=sn*dx+cs*dz;const rx=e.bodyWidth+margin,rz=e.bodyLength+margin;const q=Math.hypot(lateral/rx,forward/rz);if(q>=1)return false;let nx=lateral,nz=forward;if(q<.00001){nx=rx;nz=0}else{nx=lateral/q;nz=forward/q}position.x=e.node.position.x+cs*nx+sn*nz;position.z=e.node.position.z-sn*nx+cs*nz;return true}
@@ -1570,7 +1576,7 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
  const dist=Math.hypot(dx,dz),hostile=e.type>0,alertRadius=[10,15,19,23][e.type];
  e.t-=dt;e.attack-=dt;e.aiClock=(e.aiClock||0)-dt;
  let mode='idle',speed=0;
- if(dist<alertRadius&&!dead){
+ if((dist<alertRadius || (e.pairedTiger && inTigerPairEncounter(player.position))) && !dead){
    e.alerted=true;
    const toward=Math.atan2(dx,dz),away=toward+Math.PI;
    if(!hostile){
