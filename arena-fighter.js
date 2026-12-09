@@ -73,7 +73,8 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
  }
  // Reference-inspired 1.8 m silhouette, local +Z forward.
  L('hips',body,0,0,0,detailed?[[-.132,.139,.101],[-.093,.179,.119],[-.008,.193,.131],[.052,.191,.131],[.09,.174,.122]]:[[-.13,.16,.12],[-.09,.205,.15],[.045,.205,.145],[.09,.18,.13]],P.cloth);
- L('jacket',body,0,0,0,detailed?[[.045,.181,.134],[.070,.197,.147],[.105,.204,.148],[.142,.197,.152],[.196,.203,.153],[.248,.212,.15],[.314,.226,.161],[.378,.242,.169],[.43,.247,.16],[.478,.245,.145],[.515,.219,.134],[.549,.166,.113],[.573,.087,.081]]:[[.045,.205,.145],[.09,.225,.165],[.21,.219,.164],[.38,.255,.174],[.49,.26,.151],[.535,.215,.13],[.57,.10,.09]],P.team,.82,16,detailed?(blue?P.white:P.cloth):undefined);
+ const jacketRows=detailed?[[.045,.181,.134],[.070,.197,.147],[.105,.204,.148],[.142,.197,.152],[.196,.203,.153],[.248,.212,.15],[.314,.226,.161],[.378,.242,.169],[.43,.247,.16],[.478,.245,.145],[.515,.219,.134],[.549,.166,.113],[.573,.087,.081]]:[[.045,.205,.145],[.09,.225,.165],[.21,.219,.164],[.38,.255,.174],[.49,.26,.151],[.535,.215,.13],[.57,.10,.09]];
+ L('jacket',body,0,0,0,jacketRows,P.team,.82,16,detailed?(blue?P.white:P.cloth):undefined);
  if(!detailed)L('shirt',body,0,0,.149,[[.075,.093,.022],[.19,.11,.031],[.39,.12,.041],[.51,.108,.033],[.55,.062,.024]],blue?P.white:P.cloth,.67);
  L('hem',body,0,0,0,detailed?[[.025,.181,.131],[.045,.195,.145],[.074,.203,.148],[.097,.199,.144]]:[[.035,.204,.145],[.045,.215,.151],[.095,.223,.166],[.105,.218,.163]],blue?P.white:P.cloth);
  L('hood',body,0,0,-.105,[[.40,.085,.045,-.05],[.44,.16,.085,-.047],[.50,.185,.095,-.026],[.55,.15,.082],[.60,.105,.055]],blue?P.white:P.cloth,.78);
@@ -87,22 +88,29 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   v.positions=pos;v.indices=ix;v.normals=nn;v.applyToMesh(back);back.parent=body;back.material=P.white;back.isPickable=false;
  }
  for(const side of [-1,1]){
- S('zip'+side,body,side*.119,.29,.19,.012,.40,.012,seam,'box');
- S('jacketPocket'+side,body,side*.155,.16,.156,.093,.023,.025,seam,'box',0,0,side*.35);
+ if(detailed){
+  // Follow the same vertices that separate the shirt panel from the jacket.
+  const boundary=Math.pow(Math.SQRT1_2,.82);
+  const path=jacketRows.slice(1,-1).map(([height,width,depth])=>
+   new BABYLON.Vector3(side*boundary*width,height,boundary*depth+.001));
+  const piping=BABYLON.MeshBuilder.CreateTube(prefix+'Piping'+side,{path,radius:.003,tessellation:6},scene);
+  piping.parent=body;
+  piping.material=seam;
+  piping.isPickable=false;
+ }else S('zip'+side,body,side*.119,.29,.19,.012,.40,.012,seam,'box');
+ S('jacketPocket'+side,body,side*.155,.16,detailed?.109:.156,.093,.023,.025,seam,'box',0,detailed?side*.56:0,side*.35);
  if(detailed){
   S('collar'+side,body,side*.082,.512,.146,.078,.119,.025,P.trim,'sphere',-.18,0,-side*.45);
-  S('pocketWelt'+side,body,side*.166,.162,.164,.082,.009,.012,P.trim,'sphere',0,0,side*.35);
+  S('pocketWelt'+side,body,side*.155,.165,.114,.082,.009,.012,P.trim,'sphere',0,side*.56,side*.35);
   S('shoulderSeam'+side,body,side*.168,.482,.11,.108,.012,.015,P.trim,'sphere',0,0,-side*.20);
-  for(let stitch=0;stitch<7;stitch++){
-   S('zipperStitch'+side+stitch,body,side*.115,.172+stitch*.036,.177,.007,.016,.008,P.trim,'sphere');
-  }
+
  }
  S('backSeam'+side,body,side*.172,.18,-.117,.012,.18,.012,seam,'box');
  }
  const logoMat=mat(prefix+'Logo','#ffffff');
  const tex=new BABYLON.DynamicTexture(prefix+'Letter',{width:128,height:128},scene,false);
  const ctx=tex.getContext();ctx.clearRect(0,0,128,128);ctx.fillStyle='#ffffff';ctx.font='bold 100px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(blue?'A':'B',64,66);tex.update();tex.hasAlpha=true;logoMat.diffuseTexture=tex;logoMat.useAlphaFromDiffuseTexture=true;logoMat.backFaceCulling=false;
- const logo=BABYLON.MeshBuilder.CreatePlane(prefix+'ChestLogo',{size:.10},scene);logo.parent=body;logo.position.set(.15,.40,.185);logo.rotation.y=Math.PI;logo.material=logoMat;logo.isPickable=false;
+ const logo=BABYLON.MeshBuilder.CreatePlane(prefix+'ChestLogo',{size:.10},scene);logo.parent=body;logo.position.set(.15,.40,detailed?.141:.185);logo.rotation.y=Math.PI+(detailed?.42:0);logo.material=logoMat;logo.isPickable=false;
  if(detailed)L('neck',body,0,0,0,[[.535,.083,.069,-.004],[.562,.069,.062,-.004],[.61,.055,.052],[.65,.055,.052,.003],[.693,.062,.058,.007]],P.skin,1,24);
  else S('neck',body,0,.61,0,.125,.15,.13,P.skin,'cylinder');
  const head=pivot('Head',body,0,.76,0);
@@ -122,7 +130,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
    S('earBowl'+side,head,side*.131,-.025,.012,.012,.029,.009,eyelid);
    S('noseWing'+side,head,side*.014,-.046,.124,.017,.018,.022,P.skin);
    // Follow the cheek curvature so the eyelids and iris sit outside the face.
-   const eye = pivot('Eye'+side,head,x,.019,.111);
+   const eye = pivot('Eye'+side,head,x,.019,.096);
    eye.rotation.y=angle;
    S('eyeSocket',eye,0,0,0,.051,.024,.016,eyelid);
    S('eyeWhite',eye,0,0,.007,.044,.016,.011,P.white);
@@ -183,6 +191,7 @@ function createArenaFighter(scene, root, primary, accent, blue, detailed=false){
   data.applyToMesh(scalp);
   scalp.parent=head;scalp.material=P.hair;
   const chestnut=mat(prefix+'HairSheen',blue?'#392c29':'#302523');
+  chestnut.specularColor=new BABYLON.Color3(.055,.045,.04);
   for(let index=0;index<9;index++){
    const t=index/8;
    const x=(t-.5)*.202;
