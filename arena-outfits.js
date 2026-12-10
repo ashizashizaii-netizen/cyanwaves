@@ -44,7 +44,8 @@ export function createArenaOutfits(B, scene) {
   }
 
   async function show(rig, outfit, team) {
-    if (!Object.hasOwn(MODELS, outfit) || rig.ranger) return;
+    if (!Object.hasOwn(MODELS, outfit)) throw Error("Select a Ranger character in Store/Profile");
+    if (rig.ranger) return;
     let load = bundles.get(outfit);
     if (!load) {
       load = B.LoadAssetContainerAsync(MODELS[outfit], scene, {
@@ -171,6 +172,7 @@ export function createArenaOutfits(B, scene) {
       copy?.dispose();
       root?.dispose(false,true);
       console.warn("[Duelvora] Ranger cosmetic unavailable", error);
+      throw error;
     }
   }
   return {show};
