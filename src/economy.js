@@ -5,7 +5,6 @@ const catalog=Object.freeze([
  {id:"emote-wave",category:"emote",name:"Wave",price:300,mark:"✋",available:false,preview:"wave"},
  {id:"emote-dance",category:"emote",name:"Dance",price:300,mark:"♫",available:false,preview:"dance"},
  {id:"emote-standing-talk",category:"emote",name:"Standing Talk",price:300,mark:"…",available:false,preview:"talk"},
- {id:"emote-roll",category:"emote",name:"Roll",price:300,mark:"↻",available:false,preview:"roll"},
  {id:"outfit-street",category:"outfit",name:"Street Outfit",price:600,mark:"▣",available:false}
 ]);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
