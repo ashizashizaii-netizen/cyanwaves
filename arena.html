@@ -110,6 +110,8 @@ function buildFighter(root,primary,accent){
   let n=mesh,weaponPart=false;
   while(n&&n!==root){if(n===weapon){weaponPart=true;break;}n=n.parent;}
   mesh.metadata={...(mesh.metadata||{}),shotOwner:root,shotBody:!weaponPart,blocksShots:weaponPart};
+  // Legacy procedural body stays as an invisible combat hitbox, never a visible character.
+  if(!weaponPart){mesh.visibility=0;mesh.metadata.arenaInvisibleHitbox=true;}
   mesh.isPickable=true;
  }
  return rig;
