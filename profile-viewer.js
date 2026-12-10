@@ -135,7 +135,40 @@
     shadow.material = shadowMaterial;
 
 
-    for (const [name, colors] of Object.entries(DUELVORA_FIGHTER_COLORS)) {
+    // Prefer the Dream Character asset when available; preserve the original fighters as fallback.
+    let dreamRoot = null;
+    try {
+      const response = await fetch('/assets/Dream_Character.glb', {method: 'HEAD', cache: 'no-store'});
+      if (response.ok) {
+        await loadScript('https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js');
+        const imported = await B.SceneLoader.ImportMeshAsync('', '/assets/', 'Dream_Character.glb', scene);
+        dreamRoot = new B.TransformNode('DreamCharacterPreview', scene);
+        for (const mesh of imported.meshes) {
+          if (!mesh.parent) mesh.parent = dreamRoot;
+        }
+        const bounds = imported.meshes.filter(m => m.getBoundingInfo && m.getTotalVertices && m.getTotalVertices() > 0);
+        if (bounds.length) {
+          let min = new B.Vector3(Infinity,Infinity,Infinity), max = new B.Vector3(-Infinity,-Infinity,-Infinity);
+          for (const mesh of bounds) {
+            mesh.computeWorldMatrix(true);
+            const box = mesh.getBoundingInfo().boundingBox;
+            min = B.Vector3.Minimize(min, box.minimumWorld);
+            max = B.Vector3.Maximize(max, box.maximumWorld);
+          }
+          const height = Math.max(.001, max.y - min.y);
+          dreamRoot.scaling.setAll(1.8 / height);
+          dreamRoot.position.y = -min.y * (1.8 / height);
+        }
+        for (const option of options) option.hidden = true;
+        status.textContent = 'Dream Character development preview';
+      }
+    } catch (error) {
+      console.warn('Dream Character model unavailable; original preview retained:', error.message);
+      if (dreamRoot) dreamRoot.dispose();
+      dreamRoot = null;
+    }
+
+    if (!dreamRoot) for (const [name, colors] of Object.entries(DUELVORA_FIGHTER_COLORS)) {
       const root = new B.TransformNode(name, scene);
       root.position.y = 0.97;
       const rig = createArenaFighter(scene, root, ...colors);
@@ -150,6 +183,11 @@
         hand.position.set(0, -0.26, 0);
       });
       fighters.set(name, root);
+    }
+
+    if (dreamRoot) {
+      fighters.set('Blue', dreamRoot);
+      team = 'Blue';
     }
 
     let frame = 0;
