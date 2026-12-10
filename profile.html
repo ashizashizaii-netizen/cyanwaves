@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0c1022">
 <title>My Profile | Dream Games</title>
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/profile-viewer.css?v=arena-3">
+<link rel="stylesheet" href="/profile-viewer.css?v=full-banner-1">
 </head>
 <body class="profile-page">
 <svg class="profile-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -89,4 +89,4 @@ async function stats(signedIn){try{const token=signedIn?null:localStorage.getIte
 async function socialStats(){try{const {r,d}=await request('/api/chat/social/me');if(r.ok){$('followers').textContent=d.followers;$('likes').textContent=d.likes;if(d.gameStats?.linked){$('points').textContent=d.gameStats.points;$('kills').textContent=d.gameStats.kills??'—';$('rank').textContent=d.gameStats.rank?'#'+d.gameStats.rank:'—'}}}catch{}}
 async function init(){try{const {r,d}=await request('/api/profile');let own;if(r.ok&&d.profile){own=d.profile;draw(own);$('account').textContent='Google account';$('storageHint').textContent=d.email?'Signed in as '+d.email:'Profile saved to your Google-linked account.';$('logout').hidden=false}else if(r.status===401){own=guestData();draw(own);$('account').textContent='Guest player';$('storageHint').textContent='Your guest profile is stored in this browser.';$('signIn').hidden=false}else throw Error('Unable to load profile. Refresh to try again.');$('edit').hidden=false;const params=new URLSearchParams(location.search);if(params.has('saved')){$('status').textContent=params.has('sync')?'Profile saved. Name updates may take a moment.':'Profile saved.';history.replaceState(null,'','/profile')}const signedIn=r.ok;await stats(signedIn);await socialStats();try{const token=signedIn?null:localStorage.getItem('dreamGamesLeaderboardToken');if(token&&own?.name){await request('/api/chat/social/sync','POST',{...own,leaderboardToken:token});await socialStats()}}catch{}}catch(e){$('status').textContent=e.message;$('account').textContent='Unavailable';$('storageHint').textContent='Account could not be loaded.'}}
 $('logout').onclick=async()=>{try{$('logout').disabled=true;const {r}=await request('/api/auth/logout','POST',{});if(!r.ok)throw Error();location.assign('/login')}catch{$('logout').disabled=false;$('status').textContent='Sign out failed. Try again.'}};init();document.addEventListener('visibilitychange',()=>{if(!document.hidden)socialStats()});setInterval(()=>{if(!document.hidden)socialStats()},30000);
-</script><script src="/presence.js" defer></script><script src="/profile-viewer.js?v=dream-character-preview-1" defer></script></body></html>
+</script><script src="/presence.js" defer></script><script src="/profile-viewer.js?v=full-banner-1" defer></script></body></html>
