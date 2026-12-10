@@ -5,7 +5,7 @@ export function createCombat(players, now) {
  const slots={Blue:0,Red:0};
  return {time:now,startedAt:now,winner:null,arenaLayoutVersion,players:players.map(p=>{
  const {x,z,yaw}=spawnSlots[p.team][slots[p.team]++];
- return {id:p.id,team:p.team,bot:!!p.bot,x,z,hp:100,y:1,vy:0,motion:'ground',motionTime:0,crouch:false,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw,sprint:false,ads:false,pitch:0,crouch:false,fire:false,reload:false,at:now}};
+ return {id:p.id,team:p.team,bot:!!p.bot,outfit:p.bot?null:p.outfit||null,x,z,hp:100,y:1,vy:0,motion:'ground',motionTime:0,crouch:false,shots:0,weapon:"rifle",ammo:{rifle:24,shotgun:5,sniper:4},nextFire:now,reloadUntil:0,reloadWeapon:null,input:{seq:-1,x:0,z:0,yaw,sprint:false,ads:false,pitch:0,crouch:false,fire:false,reload:false,at:now}};
  })};
 }
 
@@ -90,7 +90,7 @@ export function advanceCombat(state,now) {
 }
 
 export function combatSnapshot(state) {
- return {time:state.time,winner:state.winner,round:state.round||1,scores:state.scores||{Blue:0,Red:0},roundWinner:state.roundWinner||null,roundEndsAt:state.roundEndsAt||null,nextRoundAt:state.nextRoundAt||null,roundFinishedAt:state.roundFinishedAt||null,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,x:p.x,z:p.z,y:p.y??1,vy:p.vy??0,motion:p.motion||'ground',motionTime:p.motionTime||0,crouch:!!p.crouch,pitch:p.input.pitch||0,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
+ return {time:state.time,winner:state.winner,round:state.round||1,scores:state.scores||{Blue:0,Red:0},roundWinner:state.roundWinner||null,roundEndsAt:state.roundEndsAt||null,nextRoundAt:state.nextRoundAt||null,roundFinishedAt:state.roundFinishedAt||null,players:state.players.map(p=>({id:p.id,team:p.team,bot:p.bot,outfit:p.outfit||null,x:p.x,z:p.z,y:p.y??1,vy:p.vy??0,motion:p.motion||'ground',motionTime:p.motionTime||0,crouch:!!p.crouch,ads:!!p.input.ads,pitch:p.input.pitch||0,hp:p.hp,shots:p.shots,yaw:p.input.yaw,weapon:p.weapon,ammo:p.ammo[p.weapon],reloadUntil:p.reloadUntil,seq:p.input.seq,forfeited:!!p.forfeited}))};
 }
 
 export const RECONNECT_GRACE_MS=30000;

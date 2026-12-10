@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { walletStub } from "./economy.js";
 import { transition } from "./arena-lobby-state.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");
@@ -43,7 +44,18 @@ export class ArenaLobby extends DurableObject{
    if(result.roster){
     if(!this.env.ARENA_COMBAT)return json({error:"Combat unavailable"},503);
     const stub=this.env.ARENA_COMBAT.get(this.env.ARENA_COMBAT.idFromName(result.body.matchId));
-    const init=await stub.fetch("https://internal/init",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({roster:result.roster,matchId:result.body.matchId})});
+    await Promise.all(result.roster.map(async player=>{
+    if(player.bot||!this.env.LEADERBOARD||!/^[a-f0-9]{24}$/.test(player.accountId||""))return;
+    try{
+     const response=await walletStub(this.env,player.accountId).fetch("https://internal/internal/economy",{
+      method:"POST",body:JSON.stringify({op:"read"}),signal:AbortSignal.timeout(1800)
+     });
+     if(!response.ok)return;
+     const {equipped}=await response.json();
+     if(["outfit-ranger-male","outfit-ranger-female"].includes(equipped?.outfit))player.outfit=equipped.outfit;
+    }catch{/* Cosmetic loading never blocks a match. */}
+   }));
+   const init=await stub.fetch("https://internal/init",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({roster:result.roster,matchId:result.body.matchId})});
     if(!init.ok)return json({error:"Combat initialization failed"},503);
    }
    return json(result.body,result.status);
