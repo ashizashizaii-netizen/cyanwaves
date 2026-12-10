@@ -312,3 +312,16 @@
   .profile-nav a { min-height: 61px; font-size: 15px; }
   .profile-nav svg { width: 29px; }
 }
+
+/* Full-width Dream Character development preview in the existing profile banner. */
+.fighter-cover .fighter-stage { height: clamp(300px, 72vw, 520px); }
+.fighter-cover #fighterCanvas { inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+.fighter-cover #fighterFallback { top: 2%; right: 0; width: 100%; height: 96%; object-position: center; }
+.fighter-cover .fighter-controls { z-index: 2; top: auto; left: 12px; bottom: 12px; }
+.fighter-cover .fighter-viewer { background-position: center; }
+.fighter-dialog .fighter-stage { height: min(83dvh, 660px); }
+.fighter-dialog .fighter-controls { top: 10px; bottom: auto; left: 10px; }
+@media (max-width: 480px) {
+  .fighter-cover .fighter-stage { height: clamp(300px, 94vw, 460px); }
+  .fighter-cover .fighter-controls { bottom: 8px; left: 8px; }
+}
