@@ -96,24 +96,24 @@
     function frameCharacter() {
       const aspect = Math.max(0.1, canvas.clientWidth / Math.max(1, canvas.clientHeight));
       camera.fov = 0.63;
-      const halfHeight = dialog.open ? 1.09 : 1.13;
-      const halfWidth = dreamRoot ? 0.52 : 0.72;
+      const halfHeight = dialog.open ? 1.11 : 1.15;
+      const halfWidth = dreamRoot ? 0.58 : 0.72;
       const distance = Math.max(halfHeight, halfWidth / aspect) / Math.tan(camera.fov / 2);
       camera.position.set(0, dialog.open ? 1.13 : 1.10, distance + 0.2);
       camera.setTarget(new B.Vector3(0, dialog.open ? 0.91 : 0.88, 0));
     }
     const fill = new B.HemisphericLight('fill', new B.Vector3(0, 1, 0.75), scene);
-    fill.intensity = 0.72;
+    fill.intensity = 0.82;
     fill.groundColor = B.Color3.FromHexString('#514a62');
     const key = new B.DirectionalLight('key', new B.Vector3(0.65, -0.77, -0.75), scene);
-    key.intensity = 2.25;
+    key.intensity = 2.45;
     key.diffuse = B.Color3.FromHexString('#fff5e9');
     const bounce = new B.DirectionalLight('bounce', new B.Vector3(-0.85, -0.2, -0.45), scene);
     bounce.diffuse = B.Color3.FromHexString('#bfd6ff');
-    bounce.intensity = 0.65;
+    bounce.intensity = 0.78;
     const rim = new B.DirectionalLight('rim', new B.Vector3(-0.5, -0.48, 0.78), scene);
     rim.diffuse = B.Color3.FromHexString('#8fb7ff');
-    rim.intensity = 1.6;
+    rim.intensity = 1.8;
 
     const stage = B.MeshBuilder.CreateCylinder('stage', { height: 0.07, diameter: 1.56, tessellation: 48 }, scene);
     stage.position.y = -0.035;
@@ -135,7 +135,7 @@
     shadowMaterial.useAlphaFromDiffuseTexture = true;
     shadowMaterial.disableLighting = true;
     shadowMaterial.emissiveColor = B.Color3.White();
-    const shadow = B.MeshBuilder.CreateGround('contactShadow', {width: 0.9, height: 0.75}, scene);
+    const shadow = B.MeshBuilder.CreateGround('contactShadow', {width: 1.02, height: 0.82}, scene);
     shadow.position.y = 0.002;
     shadow.material = shadowMaterial;
 
@@ -145,7 +145,7 @@
     let idle = null;
     try {
       await loadScript('https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js');
-      const imported = await B.ImportMeshAsync('/assets/Dream_Character.glb?v=tactical-2', scene, {
+      const imported = await B.ImportMeshAsync('/assets/Dream_Character.glb?v=royal-coat-1', scene, {
         pluginOptions: { gltf: { animationStartMode: 0 } }
       });
       dreamRoot = new B.TransformNode('DreamCharacterPreview', scene);
