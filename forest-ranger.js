@@ -18,17 +18,31 @@
   const clamp = value => Math.max(0, Math.min(1, value));
 
   async function equippedRanger() {
-    try {
-      const response = await fetch("/api/economy", {
-        cache: "no-store",
-        signal: AbortSignal.timeout(3000)
-      });
-      if (!response.ok) return null;
-      const { equipped } = await response.json();
-      return Object.hasOwn(assets, equipped?.outfit) ? assets[equipped.outfit] : null;
-    } catch {
-      return null;
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch("/api/economy", {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) {
+          const error = new Error("Store equipment API returned HTTP " + response.status);
+          if (response.status === 401 || response.status === 403) throw error;
+          lastError = error;
+          continue;
+        }
+        const data = await response.json();
+        const id = data?.equipped?.outfit;
+        if (!id) throw new Error("No character equipped in Store/Profile");
+        if (!Object.hasOwn(assets, id)) throw new Error("Unsupported equipped character ID: " + String(id));
+        return assets[id];
+      } catch (error) {
+        lastError = error;
+        if (/HTTP (401|403)|No character equipped|Unsupported equipped/.test(String(error.message))) break;
+      }
     }
+    throw lastError || new Error("Could not read equipped character");
   }
 
   async function load(B, scene, player, height) {
