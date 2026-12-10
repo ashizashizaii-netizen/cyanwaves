@@ -80,6 +80,10 @@
   });
 
   async function initialize() {
+    const equippedOutfit = fetch("/api/economy", { cache: "no-store", signal: AbortSignal.timeout(4000) })
+      .then(response => response.ok ? response.json() : null)
+      .then(wallet => wallet?.catalog.find(item => item.id === wallet.equipped.outfit && item.category === "outfit"))
+      .catch(() => null);
     await Promise.all([
       loadScript('https://cdn.babylonjs.com/babylon.js'),
       loadScript('/arena-fighter.js?v=duelvora-polish-1')
@@ -145,9 +149,25 @@
     let idle = null;
     try {
       await loadScript('https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js');
-      const imported = await B.ImportMeshAsync('/assets/Dream_Character.glb?v=royal-coat-1', scene, {
-        pluginOptions: { gltf: { animationStartMode: 0 } }
-      });
+      const outfit = await equippedOutfit;
+      const baseModel = "/assets/Dream_Character.glb?v=royal-coat-1";
+      const loadModel = async path => {
+        const container = await B.LoadAssetContainerAsync(path, scene, {
+          pluginOptions: { gltf: { animationStartMode: 0 } }
+        });
+        if (!container.animationGroups.some(group => group.name === "Idle_Loop")) {
+          container.dispose();
+          throw new Error("Idle_Loop is missing from the character asset");
+        }
+        container.addAllToScene();
+        return container;
+      };
+      const imported = outfit?.model
+        ? await loadModel(outfit.model).catch(error => {
+            console.warn("Equipped outfit unavailable:", error.message);
+            return loadModel(baseModel);
+          })
+        : await loadModel(baseModel);
       dreamRoot = new B.TransformNode('DreamCharacterPreview', scene);
       for (const node of [...imported.meshes, ...imported.transformNodes]) {
         if (!node.parent) node.parent = dreamRoot;

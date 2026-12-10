@@ -8,11 +8,12 @@ function draw(){
  if(!items.length){grid.append(el("p",tab==="collection"?"No owned items in this category.":"No items in this category yet."));return;}
  for(const item of items){
   const owned=state.owned.includes(item.id),equipped=state.equipped[item.category]===item.id;
-  const card=el("article",undefined,"item");card.append(el("div",item.mark,"mark"),el("h2",item.name),el("p",item.category),el("p",owned?(equipped?"Equipped":"Owned"):item.price+" Coins","price"));
-  const action=el("button",!item.available?"Coming soon":equipped?"Unequip":owned?"Equip":"Buy","buy");
+  const card=el("article",undefined,"item");card.append(el("div",item.mark,"mark"),el("h2",item.name),el("p",item.category),el("p",owned?(equipped?"Equipped":"Owned"):(item.price===0?"Free":item.price+" Coins"),"price"));
+  const action=el("button",!item.available?"Coming soon":equipped?"Unequip":owned||item.price===0?"Equip":"Buy","buy");
   action.type="button";action.disabled=busy||!item.available||(!owned&&state.coins<item.price);
-  action.addEventListener("click",()=>load({op:equipped?"unequip":owned?"equip":"buy",itemId:item.id}));
-  if(item.preview){const preview=el("button","▶ Preview","preview-btn");preview.type="button";preview.addEventListener("click",()=>window.dreamEmotePreview.open(item,action.textContent,action.disabled,()=>load({op:equipped?"unequip":owned?"equip":"buy",itemId:item.id})));card.append(preview);}
+  const update=()=>load({op:equipped?"unequip":owned||item.price===0?"equip":"buy",itemId:item.id});
+  action.addEventListener("click",update);
+  if(item.preview){const preview=el("button","▶ Preview","preview-btn");preview.type="button";preview.addEventListener("click",()=>{const equippedOutfit=state.catalog.find(entry=>entry.id===state.equipped.outfit);window.dreamEmotePreview.open(item,action.textContent,action.disabled,update,item.model?item:equippedOutfit);});card.append(preview);}
   card.append(action);grid.append(card);
  }
 }
@@ -22,7 +23,7 @@ async function load(op){
   const res=await fetch("/api/economy",op?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(op),cache:"no-store"}:{cache:"no-store"});
   if(res.status===401){state=null;if(grid)grid.replaceChildren();if(login)login.hidden=false;if(status)status.textContent="Sign in with Google to access your Coins and Collection.";if(coins)coins.textContent=grid?"Sign in":"Store";return;}
   const data=await res.json();if(!res.ok)throw Error(data.error||"Wallet unavailable");
-  state=data;if(login)login.hidden=true;if(status)status.textContent=op?"Updated successfully.":"Coins are shared across Dream Games. Cosmetic effects in gameplay are coming later.";
+  state=data;if(login)login.hidden=true;if(status)status.textContent=op?"Updated successfully.":"Equipped outfits appear on your profile and in emote previews.";
  }catch(e){if(status)status.textContent=e.message||"Wallet unavailable. Reload to retry.";}
  finally{busy=false;draw();}
 }

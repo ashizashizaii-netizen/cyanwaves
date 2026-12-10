@@ -8,8 +8,9 @@ function libraries(){if(!loading)loading=(async()=>{if(!window.BABYLON)await scr
 function dispose(){activeGroup=null;observer?.disconnect();observer=null;if(engine){engine.stopRenderLoop();scene?.dispose();engine.dispose();}engine=null;scene=null;}
 const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,"");
 function findClip(groups,mode){const names=clipNames[mode]||[mode];for(const name of names){const n=norm(name);const exact=groups.find(g=>norm(g.name)===n);if(exact)return exact;const partial=groups.find(g=>norm(g.name).startsWith(n));if(partial)return partial;}return null;}
-async function open(item,label,disabled,handler){
-const current=++version;dispose();title.textContent=item.name;message.textContent="Loading Dream Character…";action.textContent=label;action.disabled=disabled;action.onclick=()=>{dialog.close();handler();};replay.disabled=true;if(!dialog.open)dialog.showModal();
+async function open(item,label,disabled,handler,outfit){
+const characterName=outfit?.model?outfit.name:"Dream Character";
+const current=++version;dispose();title.textContent=item.name;message.textContent="Loading character…";action.textContent=label;action.disabled=disabled;action.onclick=()=>{dialog.close();handler();};replay.disabled=true;if(!dialog.open)dialog.showModal();
 try{await libraries();if(current!==version||!dialog.open)return;const B=window.BABYLON;
 engine=new B.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:false},true);engine.maxFPS=30;engine.setHardwareScalingLevel(1/Math.min(window.devicePixelRatio||1,1.35));
 const localScene=scene=new B.Scene(engine);scene.clearColor=new B.Color4(0,0,0,0);
@@ -17,7 +18,7 @@ const camera=new B.ArcRotateCamera("previewCamera",Math.PI/2,Math.PI/2.25,3.35,n
 const ambient=new B.HemisphericLight("ambient",new B.Vector3(0,1,.75),scene);ambient.intensity=.82;
 const key=new B.DirectionalLight("key",new B.Vector3(.65,-.77,-.75),scene);key.intensity=2.45;
 const rim=new B.DirectionalLight("rim",new B.Vector3(-.5,-.48,.78),scene);rim.intensity=1.8;
-const loaded=await B.ImportMeshAsync("/assets/Dream_Character.glb?v=royal-coat-1",localScene,{pluginOptions:{gltf:{animationStartMode:0}}});
+const loaded=await B.ImportMeshAsync(outfit?.model||"/assets/Dream_Character.glb?v=royal-coat-1",localScene,{pluginOptions:{gltf:{animationStartMode:0}}});
 if(current!==version||!dialog.open)return;
 for(const g of loaded.animationGroups)g.stop();
 const meshes=loaded.meshes.filter(m=>m.getTotalVertices()>0);if(!meshes.length)throw Error("Preview model has no geometry");
@@ -27,7 +28,7 @@ const size=max.subtract(min);if(!Number.isFinite(size.y)||size.y<=0)throw Error(
 camera.setTarget(min.add(max).scale(.5));camera.lowerRadiusLimit=size.y*.9;camera.upperRadiusLimit=size.y*5;camera.radius=size.y*2.1;
 const requested=findClip(loaded.animationGroups,item.preview);activeGroup=requested||loaded.animationGroups.find(g=>g.name==="Idle_Loop");if(!activeGroup)throw Error("Idle animation missing");
 loop=requested?(/loop/i.test(activeGroup.name)||["dance","talk","hiphop"].includes(item.preview)):true;
-activeGroup.start(loop);message.textContent=requested?"Dream Character · "+activeGroup.name:"Dream Character · requested emote not available; Idle shown";
+activeGroup.start(loop);message.textContent=requested?characterName+" · "+activeGroup.name:characterName+" · requested emote not available; Idle shown";
 replay.disabled=!requested;engine.resize();if(typeof ResizeObserver==="function"){observer=new ResizeObserver(()=>engine?.resize());observer.observe(canvas);}engine.runRenderLoop(()=>{if(dialog.open&&scene===localScene)localScene.render();});
 }catch(e){if(current!==version)return;dispose();console.warn("Dream Character preview:",e);message.textContent="3D preview unavailable on this device or connection. Close and try again.";}
 }
