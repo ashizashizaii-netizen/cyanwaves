@@ -95,9 +95,9 @@
         camera.setTarget(new B.Vector3(0, 0.91, 0));
         camera.fov = 0.59;
       } else {
-        camera.position.set(0, 1.48, 3.2);
-        camera.setTarget(new B.Vector3(0, 1.22, 0));
-        camera.fov = 0.55;
+        camera.position.set(0, 1.18, 3.05);
+        camera.setTarget(new B.Vector3(0, 0.95, 0));
+        camera.fov = 0.65;
       }
     }
     const fill = new B.HemisphericLight('fill', new B.Vector3(0, 1, 1), scene);
