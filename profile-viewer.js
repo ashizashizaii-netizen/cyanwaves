@@ -13,6 +13,7 @@
   let angle = -0.32;
   let pointer = null;
   let draw = () => {};
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -85,30 +86,34 @@
     ]);
     const B = window.BABYLON;
     const engine = new B.Engine(canvas, true);
-    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
+    engine.maxFPS = 30;
+    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.35));
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 0);
-    const camera = new B.FreeCamera('previewCamera', new B.Vector3(0, 1.22, 4.18), scene);
+    const camera = new B.FreeCamera('previewCamera', new B.Vector3(0, 1.14, 3.4), scene);
+    camera.minZ = 0.1;
+    camera.maxZ = 20;
     function frameCharacter() {
-      if (dialog.open) {
-        camera.position.set(0, 1.22, 4.18);
-        camera.setTarget(new B.Vector3(0, 0.91, 0));
-        camera.fov = 0.59;
-      } else {
-        camera.position.set(0, 1.18, 3.05);
-        camera.setTarget(new B.Vector3(0, 0.95, 0));
-        camera.fov = 0.65;
-      }
+      const aspect = Math.max(0.1, canvas.clientWidth / Math.max(1, canvas.clientHeight));
+      camera.fov = 0.63;
+      const halfHeight = dialog.open ? 1.09 : 1.13;
+      const halfWidth = dreamRoot ? 0.52 : 0.72;
+      const distance = Math.max(halfHeight, halfWidth / aspect) / Math.tan(camera.fov / 2);
+      camera.position.set(0, dialog.open ? 1.13 : 1.10, distance + 0.2);
+      camera.setTarget(new B.Vector3(0, dialog.open ? 0.91 : 0.88, 0));
     }
-    const fill = new B.HemisphericLight('fill', new B.Vector3(0, 1, 1), scene);
-    fill.intensity = 0.63;
-    fill.groundColor = B.Color3.FromHexString('#4d4652');
-    const key = new B.DirectionalLight('key', new B.Vector3(0.6, -1, -1), scene);
-    key.intensity = 0.78;
-    key.diffuse = B.Color3.FromHexString('#fff1e3');
-    const rim = new B.DirectionalLight('rim', new B.Vector3(-0.7, -0.5, 1), scene);
-    rim.diffuse = B.Color3.FromHexString('#b7a8e8');
-    rim.intensity = 0.41;
+    const fill = new B.HemisphericLight('fill', new B.Vector3(0, 1, 0.75), scene);
+    fill.intensity = 0.72;
+    fill.groundColor = B.Color3.FromHexString('#514a62');
+    const key = new B.DirectionalLight('key', new B.Vector3(0.65, -0.77, -0.75), scene);
+    key.intensity = 2.25;
+    key.diffuse = B.Color3.FromHexString('#fff5e9');
+    const bounce = new B.DirectionalLight('bounce', new B.Vector3(-0.85, -0.2, -0.45), scene);
+    bounce.diffuse = B.Color3.FromHexString('#bfd6ff');
+    bounce.intensity = 0.65;
+    const rim = new B.DirectionalLight('rim', new B.Vector3(-0.5, -0.48, 0.78), scene);
+    rim.diffuse = B.Color3.FromHexString('#8fb7ff');
+    rim.intensity = 1.6;
 
     const stage = B.MeshBuilder.CreateCylinder('stage', { height: 0.07, diameter: 1.56, tessellation: 48 }, scene);
     stage.position.y = -0.035;
@@ -137,35 +142,40 @@
 
     // Prefer the Dream Character asset when available; preserve the original fighters as fallback.
     let dreamRoot = null;
+    let idle = null;
     try {
-      const response = await fetch('/assets/Dream_Character.glb', {method: 'HEAD', cache: 'no-store'});
-      if (response.ok) {
-        await loadScript('https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js');
-        const imported = await B.SceneLoader.ImportMeshAsync('', '/assets/', 'Dream_Character.glb', scene);
-        dreamRoot = new B.TransformNode('DreamCharacterPreview', scene);
-        for (const mesh of imported.meshes) {
-          if (!mesh.parent) mesh.parent = dreamRoot;
-        }
-        const bounds = imported.meshes.filter(m => m.getBoundingInfo && m.getTotalVertices && m.getTotalVertices() > 0);
-        if (bounds.length) {
-          let min = new B.Vector3(Infinity,Infinity,Infinity), max = new B.Vector3(-Infinity,-Infinity,-Infinity);
-          for (const mesh of bounds) {
-            mesh.computeWorldMatrix(true);
-            const box = mesh.getBoundingInfo().boundingBox;
-            min = B.Vector3.Minimize(min, box.minimumWorld);
-            max = B.Vector3.Maximize(max, box.maximumWorld);
-          }
-          const height = Math.max(.001, max.y - min.y);
-          dreamRoot.scaling.setAll(1.8 / height);
-          dreamRoot.position.y = -min.y * (1.8 / height);
-        }
-        for (const option of options) option.hidden = true;
-        status.textContent = 'Dream Character development preview';
+      await loadScript('https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js');
+      const imported = await B.ImportMeshAsync('/assets/Dream_Character.glb?v=tactical-2', scene, {
+        pluginOptions: { gltf: { animationStartMode: 0 } }
+      });
+      dreamRoot = new B.TransformNode('DreamCharacterPreview', scene);
+      for (const node of [...imported.meshes, ...imported.transformNodes]) {
+        if (!node.parent) node.parent = dreamRoot;
       }
+      idle = imported.animationGroups.find(group => group.name === 'Idle_Loop');
+      if (!idle) throw new Error('Idle_Loop is missing from the character asset');
+      const bounds = imported.meshes.filter(m => m.getBoundingInfo && m.getTotalVertices && m.getTotalVertices() > 0);
+      if (bounds.length) {
+        let min = new B.Vector3(Infinity,Infinity,Infinity), max = new B.Vector3(-Infinity,-Infinity,-Infinity);
+        for (const mesh of bounds) {
+          mesh.computeWorldMatrix(true);
+          const box = mesh.getBoundingInfo().boundingBox;
+          min = B.Vector3.Minimize(min, box.minimumWorld);
+          max = B.Vector3.Maximize(max, box.maximumWorld);
+        }
+        const height = Math.max(.001, max.y - min.y);
+        dreamRoot.scaling.setAll(1.8 / height);
+        dreamRoot.position.y = -min.y * (1.8 / height);
+      }
+      for (const option of options) option.hidden = true;
+      idle.start(true);
+      idle.goToFrame(idle.from + (idle.to - idle.from) * 0.25);
+      if (reducedMotion.matches) idle.pause();
     } catch (error) {
       console.warn('Dream Character model unavailable; original preview retained:', error.message);
       if (dreamRoot) dreamRoot.dispose();
       dreamRoot = null;
+      idle = null;
     }
 
     if (!dreamRoot) for (const [name, colors] of Object.entries(DUELVORA_FIGHTER_COLORS)) {
@@ -191,6 +201,23 @@
     }
 
     let frame = 0;
+    let visible = true;
+    let running = false;
+    function renderPreview() {
+      scene.render();
+    }
+    function syncPlayback() {
+      const active = Boolean(idle && visible && !document.hidden && !reducedMotion.matches);
+      if (active === running) return;
+      running = active;
+      if (active) {
+        idle.play(true);
+        engine.runRenderLoop(renderPreview);
+      } else {
+        idle?.pause();
+        engine.stopRenderLoop(renderPreview);
+      }
+    }
     draw = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
@@ -198,12 +225,25 @@
         engine.resize();
         frameCharacter();
         stage.setEnabled(dialog.open);
-        shadow.setEnabled(dialog.open);
+        shadow.setEnabled(Boolean(dreamRoot) || dialog.open);
         scene.render();
+        syncPlayback();
       });
     };
     new ResizeObserver(draw).observe(canvas);
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncPlayback();
+    }).observe(canvas);
+    document.addEventListener('visibilitychange', syncPlayback);
+    reducedMotion.addEventListener('change', () => {
+      syncPlayback();
+      draw();
+    });
     engine.onContextRestoredObservable.add(draw);
+    // A static preview also needs one render after textures and shaders finish.
+    // The first draw can otherwise be blank on reduced-motion devices.
+    await scene.whenReadyAsync();
     showFighter();
     scene.onAfterRenderObservable.addOnce(() => {
       fallback.hidden = true;
