@@ -21,6 +21,18 @@ export function economyStore(storage,data){
   sql.exec("INSERT OR IGNORE INTO economy_state(id,coins,owned,equipped) VALUES(1,0,'[]','{}')");
   const row=sql.exec("SELECT coins,owned,equipped FROM economy_state WHERE id=1").one();
   let coins=row.coins,owned=JSON.parse(row.owned),equipped=JSON.parse(row.equipped);
+  // Give new and previously unequipped accounts a playable default without overriding an existing choice.
+  const defaultRanger="outfit-ranger-male";
+  const validRangers=new Set(["outfit-ranger-male","outfit-ranger-female"]);
+  let initialized=false;
+  if(!validRangers.has(equipped.outfit)){
+   equipped.outfit=defaultRanger;
+   initialized=true;
+  }
+  if(!owned.includes(defaultRanger)){
+   owned.push(defaultRanger);
+   initialized=true;
+  }
   const item=catalog.find(i=>i.id===data.itemId);
   if(data.op==="buy"){
    if(!item||!item.available)return json({error:"Item not available"},400);
@@ -34,6 +46,7 @@ export function economyStore(storage,data){
    equipped[item.category]=item.id;
   }else if(data.op==="unequip"){
    if(!item||!owned.includes(item.id))return json({error:"Item not owned"},409);
+   if(item.category==="outfit")return json({error:"Equip another character instead of leaving the character slot empty"},409);
    if(equipped[item.category]===item.id)delete equipped[item.category];
   }else if(data.op==="match-reward"){
    if(!uuid.test(data.matchId||"")||!["win","loss"].includes(data.outcome))return json({error:"Invalid match reward"},400);
@@ -43,7 +56,7 @@ export function economyStore(storage,data){
     coins+=amount;
    }
   }
-  if(data.op!=="read")sql.exec("UPDATE economy_state SET coins=?,owned=?,equipped=? WHERE id=1",coins,JSON.stringify(owned),JSON.stringify(equipped));
+  if(data.op!=="read"||initialized)sql.exec("UPDATE economy_state SET coins=?,owned=?,equipped=? WHERE id=1",coins,JSON.stringify(owned),JSON.stringify(equipped));
   return json({coins,owned,equipped,catalog});
  });
 }
