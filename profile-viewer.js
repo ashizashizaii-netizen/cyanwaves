@@ -1,13 +1,14 @@
 (() => {
   const viewer = document.getElementById('fighterViewer');
   const canvas = document.getElementById('fighterCanvas');
-  const fallback = document.getElementById('fighterFallback');
+  const loading = document.getElementById('fighterLoading');
+  const loadingText = document.getElementById('fighterLoadingText');
   const status = document.getElementById('fighterStatus');
   const expand = document.getElementById('fighterExpand');
   const close = document.getElementById('fighterClose');
   const dialog = document.getElementById('fighterDialog');
   const cover = viewer.parentElement;
-  const options = viewer.querySelectorAll('[data-fighter]');
+  const options = [];
   const fighters = new Map();
   let team = 'Blue';
   let angle = -0.32;
@@ -31,20 +32,6 @@
       root.rotation.y = angle;
     }
     draw();
-  }
-
-  for (const option of options) {
-    option.addEventListener('click', () => {
-      team = option.dataset.fighter;
-      for (const button of options) {
-        button.setAttribute('aria-pressed', String(button === option));
-      }
-      if (!fallback.hidden) {
-        fallback.src = team === 'Red' ? '/assets/profile-fighter-red.webp' : '/assets/profile-fighter-blue.webp';
-        fallback.alt = team + ' Arena character preview';
-      }
-      showFighter();
-    });
   }
 
   canvas.addEventListener('pointerdown', event => {
@@ -80,10 +67,9 @@
   });
 
   async function initialize() {
-    const equippedOutfit = fetch("/api/economy", { cache: "no-store", signal: AbortSignal.timeout(4000) })
-      .then(response => response.ok ? response.json() : null)
-      .then(wallet => wallet?.catalog.find(item => item.id === wallet.equipped.outfit && item.category === "outfit"))
-      .catch(() => null);
+    const equippedOutfit = fetch("/api/economy", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+      .then(async response => { if (!response.ok) throw new Error("Unable to read equipped outfit (" + response.status + ")"); return response.json(); })
+      .then(wallet => { const outfit = wallet?.catalog?.find(item => item.id === wallet?.equipped?.outfit && item.category === "outfit"); if (!outfit?.model) throw new Error("Equip a character in Store to see its preview."); return outfit; });
     await Promise.all([
       loadScript('https://cdn.babylonjs.com/babylon.js'),
       loadScript('/arena-fighter.js?v=duelvora-polish-1')
@@ -150,7 +136,7 @@
     try {
       await loadScript('https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js');
       const outfit = await equippedOutfit;
-      const baseModel = "/assets/Dream_Character.glb?v=royal-coat-1";
+
       const loadModel = async path => {
         const container = await B.LoadAssetContainerAsync(path, scene, {
           pluginOptions: { gltf: { animationStartMode: 0 } }
@@ -162,12 +148,7 @@
         container.addAllToScene();
         return container;
       };
-      const imported = outfit?.model
-        ? await loadModel(outfit.model).catch(error => {
-            console.warn("Equipped outfit unavailable:", error.message);
-            return loadModel(baseModel);
-          })
-        : await loadModel(baseModel);
+      const imported = await loadModel(outfit.model);
       dreamRoot = new B.TransformNode('DreamCharacterPreview', scene);
       for (const node of [...imported.meshes, ...imported.transformNodes]) {
         if (!node.parent) node.parent = dreamRoot;
@@ -192,33 +173,11 @@
       idle.goToFrame(idle.from + (idle.to - idle.from) * 0.25);
       if (reducedMotion.matches) idle.pause();
     } catch (error) {
-      console.warn('Dream Character model unavailable; original preview retained:', error.message);
-      if (dreamRoot) dreamRoot.dispose();
-      dreamRoot = null;
-      idle = null;
+      console.warn('Equipped character preview unavailable:', error);
+      throw error;
     }
-
-    if (!dreamRoot) for (const [name, colors] of Object.entries(DUELVORA_FIGHTER_COLORS)) {
-      const root = new B.TransformNode(name, scene);
-      root.position.y = 0.97;
-      const rig = createArenaFighter(scene, root, ...colors);
-      rig.weapon.setEnabled(false);
-      rig.arms.forEach((arm, index) => {
-        const side = index === 0 ? -1 : 1;
-        arm.rotation.set(index === 0 ? 0.02 : -0.08, 0, side * 0.15);
-        rig.elbows[index].rotation.x = index === 0 ? -0.18 : -0.27;
-        rig.feet[index].rotation.y = side * 0.09;
-        const hand = rig.hands[index];
-        hand.parent = rig.elbows[index];
-        hand.position.set(0, -0.26, 0);
-      });
-      fighters.set(name, root);
-    }
-
-    if (dreamRoot) {
-      fighters.set('Blue', dreamRoot);
-      team = 'Blue';
-    }
+    fighters.set('Blue', dreamRoot);
+    team = 'Blue';
 
     let frame = 0;
     let visible = true;
@@ -266,7 +225,7 @@
     await scene.whenReadyAsync();
     showFighter();
     scene.onAfterRenderObservable.addOnce(() => {
-      fallback.hidden = true;
+      loading.hidden = true;
       canvas.removeAttribute('aria-hidden');
       canvas.tabIndex = 0;
       status.textContent = '';
@@ -277,6 +236,8 @@
   canvas.setAttribute('aria-hidden', 'true');
   initialize().catch(error => {
     console.warn('Interactive arena preview unavailable:', error.message);
-    status.textContent = 'Static character preview. 3D rotation is unavailable on this browser.';
+    loading.classList.add('failed');
+    loadingText.textContent = error.message || 'Character could not be loaded. Please retry.';
+    status.textContent = loadingText.textContent;
   });
 })();
