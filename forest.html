@@ -589,22 +589,25 @@ function updateBlueClip(now){
 }
 let rangerExplorer=null,rangerEatAt=-Infinity;
 async function prepareForestExplorer(){
+  // The store-equipped Ranger is the only permitted player appearance.
+  // Keep legacy model assets in the repository, but never activate their gameplay fallback.
+  const legacyMeshes=player.getChildMeshes();
+  for(const mesh of legacyMeshes)mesh.setEnabled(false);
   try{
-    const fallback=player.getChildMeshes();
     const ranger=await window.forestRanger?.load(BABYLON,scene,player,3.12);
-    if(ranger){
-      heroWeapon=createTravellerSword();
-      rangerExplorer=ranger;
-      heroVisual=ranger.root;
-      for(const mesh of fallback)mesh.setEnabled(false);
-      $('avatarState').textContent='3D Character: '+ranger.name+' · Quaternius (CC0)';
-      void prepareExternalSword();
-      return true;
-    }
+    if(!ranger)throw new Error('No equipped Ranger available');
+    heroWeapon=createTravellerSword();
+    rangerExplorer=ranger;
+    heroVisual=ranger.root;
+    $('avatarState').textContent='3D Character: '+ranger.name+' · Quaternius (CC0)';
+    void prepareExternalSword();
+    return true;
   }catch(error){
-    console.warn('[Forest Survival] Equipped Ranger unavailable',error);
+    console.error('[Forest Survival] Equipped character could not load',error);
+    $('avatarState').textContent='Equipped character unavailable';
+    $('loadingText').textContent='Could not load your equipped character. Check Store/Profile and reload.';
+    return false;
   }
-  return prepareExplorer();
 }
 function updateForestExplorer(now){
   if(!rangerExplorer){
@@ -1785,5 +1788,5 @@ rightArm.rotation.x=BABYLON.Scalar.Lerp(rightArm.rotation.x,swing*.55+(heroVisua
  syncAnimalAnimationSpeed(e,mode,dt);
 }
 resolveAnimalCrowding();for(const e of enemies)snapAnimalToTerrain(e);resolveForestCollision(player.position,.46);player.position.y=stairHeight(player.position.x,player.position.z)??terrainHeight(player.position.x,player.position.z);for(let i=orangeParticles.length-1;i>=0;i--){const p=orangeParticles[i];p.life-=dt;p.velocity.y-=dt*9;p.mesh.position.addInPlace(p.velocity.scale(dt));p.mesh.scaling.scaleInPlace(Math.max(.6,1-dt*2));if(p.life<=0){p.mesh.dispose();orangeParticles.splice(i,1)}}}const aimedAt=getAimedAnimal();$('aimCrosshair').classList.toggle('ready',!!aimedAt&&BABYLON.Vector3.Distance(player.position,aimedAt.node.position)<=swordReach(aimedAt));scene.render()});(scene.onAfterAnimationsObservable||scene.onBeforeRenderObservable).add(()=>{const now=performance.now();updateForestExplorer(now)});
-window.addEventListener('resize',()=>engine.resize());reset();let loadingFinished=false;const finishLoading=()=>{if(loadingFinished)return;loadingFinished=true;$('loadingBar').style.width='100%';$('loadingText').textContent='Ready';setTimeout(()=>{$('loadingScreen').style.display='none'},350)};$('loadingBar').style.width='55%';$('loadingText').textContent='Loading characters and animals...';Promise.allSettled([prepareForestExplorer(),prepareAnimals()]).then(finishLoading);setTimeout(()=>{if(!loadingFinished){$('loadingText').textContent='Starting with available models...';finishLoading()}},9000)})();
+window.addEventListener('resize',()=>engine.resize());reset();let loadingFinished=false;const finishLoading=()=>{if(loadingFinished)return;loadingFinished=true;$('loadingBar').style.width='100%';$('loadingText').textContent='Ready';setTimeout(()=>{$('loadingScreen').style.display='none'},350)};$('loadingBar').style.width='55%';$('loadingText').textContent='Loading characters and animals...';Promise.all([prepareForestExplorer(),prepareAnimals()]).then(([characterReady])=>{if(characterReady)finishLoading();else $('loadingText').textContent='Equipped character unavailable. Equip a Ranger in Store/Profile, then reload.'}).catch(error=>{console.error('[Forest Survival] Startup failed',error);$('loadingText').textContent='Game loading failed. Please reload.'})})();
 </script><script src="/presence.js" defer></script></body></html>
