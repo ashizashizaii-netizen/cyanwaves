@@ -1212,7 +1212,7 @@ function onlineFrame(dt){
 }
 
 const settings=document.getElementById('arenaSettings');function refreshSettings(){document.getElementById('settingsCamera').textContent=CAMERA_PRESETS[cameraMode].name;document.getElementById('settingsSound').textContent=document.getElementById('soundToggle').getAttribute('aria-pressed')==='true'?'ON':'OFF';}document.getElementById('settingsToggle').onclick=()=>{for(const k of Object.keys(keys))keys[k]=false;stick.x=stick.y=0;knob.style.transform='none';firingPointer=null;drag=false;aimPointer=null;releaseMouseLook();stickPointer=null;jumpQueued=false;if(onlineMatch)onlineFire=onlineReload=false;refreshSettings();settings.showModal();};document.getElementById('settingsClose').onclick=()=>settings.close();document.getElementById('settingsCamera').onclick=()=>{setCameraMode((cameraMode+1)%CAMERA_PRESETS.length);refreshSettings();};document.getElementById('settingsSound').onclick=()=>{SFX.toggle();refreshSettings();};
-for(const id of Object.keys(WEAPONS))loadWeaponModel(playerRig,id);if(!onlineMatch){loadWeaponModel(botRig,'rifle');void equippedArenaOutfit().then(outfit=>arenaOutfits.show(playerRig,outfit,'Blue'));}else initOnline();
+for(const id of Object.keys(WEAPONS))loadWeaponModel(playerRig,id);if(!onlineMatch){loadWeaponModel(botRig,'rifle');const botOutfit=Math.random()<.5?'outfit-ranger-male':'outfit-ranger-female';void arenaOutfits.show(botRig,botOutfit,'Red');void equippedArenaOutfit().then(outfit=>arenaOutfits.show(playerRig,outfit,'Blue'));}else initOnline();
  // Adaptive 3D resolution on touch phones only. Never changes simulation or HUD sizing.
  const mobilePerf=matchMedia('(pointer: coarse)').matches&&Math.min(screen.width,screen.height)<=900;
  const nativeScale=engine.getHardwareScalingLevel();
