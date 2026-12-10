@@ -2,7 +2,7 @@
 const dialog=document.getElementById("emote-dialog");
 if(!dialog)return;
 const canvas=document.getElementById("emote-canvas"),title=document.getElementById("emote-title"),message=document.getElementById("emote-message"),replay=document.getElementById("emote-replay"),action=document.getElementById("emote-action");
-const clips={dance:"Dance_Loop",talk:"Idle_Talking_Loop",roll:"Roll"};
+const clips={dance:"Dance_Loop",talk:"Idle_Talking_Loop"};
 let packPromise=null,activeGroup=null;
 function pack(){if(!packPromise)packPromise=(async()=>{if(!window.fflate)await script("https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js");if(!BABYLON.SceneLoader.IsPluginForExtensionAvailable(".glb"))await script("https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js");const res=await fetch("/Universal%20Animation%20Library%5BStandard%5D.zip");if(!res.ok)throw Error("Animation pack unavailable");const data=new Uint8Array(await res.arrayBuffer());const files=window.fflate.unzipSync(data,{filter:f=>/(^|\/)UAL1_Standard\.glb$/i.test(f.name)});const model=Object.values(files)[0];if(!model)throw Error("Standard GLB not found in pack");return model;})().catch(e=>{packPromise=null;throw e;});return packPromise;}
 let engine=null,scene=null,rig=null,root=null,loading=null,version=0,start=0,mode="victory",observer=null;
