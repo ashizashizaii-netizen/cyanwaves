@@ -43,13 +43,14 @@
       const groups = Object.fromEntries(Object.entries(clips).map(([mode, clip]) =>
         [mode, container.animationGroups.find(group => group.name === clip)]
       ));
-      if (Object.values(groups).some(group => !group)) throw Error("Missing Ranger gameplay animation");
+      if (!groups.idle) throw Error("Ranger idle animation missing");
+      for (const mode of Object.keys(groups)) if (!groups[mode]) { console.warn("Missing optional Ranger clip", clips[mode]); groups[mode] = groups.idle; }
 
       const hand = container.transformNodes.find(node => node.name === "hand_r");
       const fingers = ["index_01_r", "pinky_01_r"].map(joint =>
         container.transformNodes.find(node => node.name === joint)
       );
-      if (!hand || fingers.some(node => !node)) throw Error("Missing Ranger sword grip joints");
+      if (!hand || fingers.some(node => !node)) console.warn("Ranger grip joints missing; using fallback sword position");
 
       const meshes = container.meshes.filter(mesh => mesh.getTotalVertices?.() > 0);
       if (!meshes.length) throw Error("Missing Ranger geometry");
@@ -133,6 +134,7 @@
         sword.setEnabled(armed);
         if (!armed) return;
         player.computeWorldMatrix(true);
+        if (!hand || fingers.some(node => !node)) { sword.position.set(.38, 1.35, .2); sword.rotationQuaternion = guard.clone(); return; }
         hand.computeWorldMatrix(true);
         fingers.forEach(node => node.computeWorldMatrix(true));
         const knuckles = B.Vector3.Center(fingers[0].getAbsolutePosition(), fingers[1].getAbsolutePosition());
