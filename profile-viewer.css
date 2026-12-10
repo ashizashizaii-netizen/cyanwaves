@@ -333,3 +333,31 @@
   align-items: flex-start;
   justify-content: flex-end;
 }
+
+/* Compact Roblox-style profile: only the equipped 3D character is shown. */
+.profile-page .profile-brand {padding:12px 10px 14px}
+.profile-page .profile-brand a {font-size:23px}
+.profile-page .profile-brand a svg {width:36px}
+.profile-page .profile-shell {max-width:700px;padding-inline:12px}
+.profile-page .fighter-cover .fighter-stage {height:clamp(220px,65vw,340px)}
+.profile-page .fighter-viewer {background:radial-gradient(ellipse at 50% 70%,#293d73,#111a37 65%,#0c1022)}
+.profile-page .fighter-cover .fighter-controls {right:10px;bottom:10px}
+.profile-page .fighter-viewer button {font-size:12px;min-height:34px;padding:5px 10px}
+.profile-page .profile-identity {margin-top:8px;align-items:center;padding:0 2px}
+.profile-page .profile-pic {width:clamp(50px,13vw,75px)}
+.profile-page .profile-name h1 {font-size:clamp(17px,4.2vw,26px)}
+.profile-page .edit {font-size:12px;min-height:36px;padding:5px 9px}
+.profile-page .bio {font-size:13px;margin:8px 0 10px}
+.profile-page .premium-social {padding:8px 0}
+.profile-page .profile-stat {font-size:12px;gap:3px}
+.profile-page .profile-stat strong {font-size:20px}
+.profile-page .premium-game {margin-top:9px;padding:9px 12px}
+.profile-page .game-title a {font-size:17px}
+.profile-page .forest-icon {width:38px}
+.profile-page .profile-nav a {min-height:51px}
+.profile-page .profile-nav svg {width:22px}
+.fighter-loading {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#e0e7ff;background:#101932;font-size:13px;text-align:center;padding:16px;z-index:1}
+.fighter-loading[hidden] {display:none!important}
+.fighter-spinner {width:30px;height:30px;border:3px solid #54618a;border-top-color:#c2ceff;border-radius:50%;animation:fighter-spin .85s linear infinite}
+.fighter-loading.failed .fighter-spinner {display:none}
+@keyframes fighter-spin {to{transform:rotate(360deg)}}
