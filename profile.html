@@ -7,6 +7,50 @@
 <title>My Profile | Dream Games</title>
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/profile-viewer.css?v=equipped-compact-1">
+<style>
+.profile-page{background:radial-gradient(ellipse at 50% 0,#18214e 0,transparent 38%),#090e21;--text:#f7f7ff;--muted:#c3c8e8}
+.profile-page .profile-brand{display:none}
+.profile-page .profile-shell{max-width:620px;padding-top:clamp(12px,3vw,26px);padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.profile-page .fighter-cover,.profile-page .profile-panel,.profile-page .profile-account,.profile-page .profile-nav{border:1px solid transparent;background:linear-gradient(145deg,#151e3c,#11152d 65%,#211a46) padding-box,linear-gradient(135deg,#7096d9,#454a82 48%,#9a65e9) border-box;box-shadow:0 5px 18px #0004,inset 0 0 14px #8598ff12}
+.profile-page .fighter-cover{border-radius:24px;box-shadow:0 3px 15px #7252e833,inset 0 0 12px #7396ff35}
+.profile-page .fighter-viewer{background:radial-gradient(ellipse at 50% 80%,#333b83 0,transparent 55%),radial-gradient(ellipse at 50% 0,#293f85,transparent 55%),#10162e}
+.profile-page .fighter-stage::before{content:"";position:absolute;left:50%;bottom:10%;width:48%;height:12%;transform:translateX(-50%);border-radius:50%;border:2px solid #a383ff;box-shadow:0 0 12px #9366ff,inset 0 0 15px #9366ff77;background:#7a64ff15;pointer-events:none}
+.profile-page .fighter-cover .fighter-stage{height:clamp(220px,51vw,320px)}
+.profile-page .fighter-viewer button,.profile-page .edit{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(145deg,#30345c,#282347);border:1px solid #a39adf;box-shadow:0 0 10px #9272ff38;border-radius:12px;color:#fff}
+.profile-page #fighterClose,.profile-page .fighter-dialog #fighterExpand{display:none}
+.profile-page .fighter-dialog #fighterClose{display:inline-flex}
+.profile-page .fighter-dialog .fighter-stage{height:min(83dvh,660px)}
+.profile-page .fighter-cover .fighter-dialog .fighter-controls{top:10px;bottom:auto}
+.profile-page .premium-icon{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.profile-page .profile-identity{margin-top:14px;gap:10px;align-items:center}
+.profile-page .profile-pic{border:2px solid #a8b2ff;box-shadow:0 0 0 3px #5244a7,0 0 12px #8b62ff66;width:clamp(48px,13vw,76px)}
+.profile-page .profile-name h1{font-size:clamp(16px,4.2vw,25px)}
+.profile-page .account-tag{background:#242e50;border-color:#626c9d;font-size:clamp(10px,2.6vw,14px);max-width:100%}
+.profile-page .account-tag.google-linked::before{content:"G";font-size:1.25em;font-weight:900;width:auto;height:auto;background:conic-gradient(#4285f4 0 90deg,#34a853 90deg 170deg,#fbbc05 170deg 230deg,#ea4335 230deg 300deg,#4285f4 300deg);color:transparent;background-clip:text;-webkit-background-clip:text}
+.profile-page .edit{background:linear-gradient(145deg,#4a4c91,#3c2871);margin:0;padding:6px 9px;min-height:40px}
+.profile-page .bio{padding-left:4px;margin:10px 0 14px;font-size:14px}
+.profile-page .premium-social{padding:12px 0;border-radius:17px}
+.profile-page .profile-stat>span{display:flex;align-items:center;justify-content:center;gap:5px}
+.profile-page .profile-stat{font-size:clamp(11px,3vw,16px);gap:5px}
+.profile-page .profile-stat strong{font-size:clamp(21px,5.5vw,32px)}
+.profile-page .profile-stat+.profile-stat{border-left:1px solid #7975b16b}
+.profile-page .premium-game{margin-top:12px;padding:12px;border-radius:19px;background:radial-gradient(ellipse at 95% 0,#36467c,transparent 52%) padding-box,linear-gradient(145deg,#192442,#16172d) padding-box,linear-gradient(135deg,#7096d9,#454a82 48%,#a46df3) border-box}
+.profile-page .game-title{border:0;padding-bottom:10px}
+.profile-page .game-title a{font-size:clamp(17px,4.4vw,24px)}
+.profile-page .forest-icon{width:44px;border:1px solid #a7baff;border-radius:9px}
+.profile-page .premium-game-grid{background:#0c112a70;border:1px solid #7884c12b;border-radius:12px;padding:10px 0}
+.profile-page #rank{color:#d0b7ff}
+.profile-page .profile-account{margin:12px 0 0;border-radius:14px;padding:0 12px}
+.profile-page .profile-account summary{display:flex;align-items:center;gap:9px;min-height:44px;list-style:none;color:#edf0ff;font-size:15px;font-weight:650}
+.profile-page .profile-account summary::-webkit-details-marker{display:none}
+.profile-page .profile-account summary svg:last-child{margin-left:auto}
+.profile-page .profile-account[open] summary svg:last-child{transform:rotate(180deg)}
+.profile-page .profile-account[open]{padding-bottom:12px}
+.profile-page .profile-nav{width:min(calc(100% - 24px),620px);border-radius:20px;padding:5px;background:linear-gradient(145deg,#161e39,#11162c) padding-box,linear-gradient(135deg,#7292cb,#454a82,#9564d5) border-box;backdrop-filter:none}
+.profile-page .profile-nav a{min-height:53px;font-size:clamp(10px,2.8vw,14px);gap:4px;text-decoration:none}
+.profile-page .profile-nav a[aria-current=page]{background:linear-gradient(145deg,#645bf1,#4331a5);border-color:#b4a5ff;box-shadow:inset 0 0 8px #c7adff55,0 0 9px #7856f64d}
+@media(max-width:350px){.profile-page .profile-identity{gap:6px}.profile-page .edit{font-size:11px;padding:5px 6px}.profile-page .profile-name h1{font-size:15px}}
+</style>
 </head>
 <body class="profile-page">
 <svg class="profile-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -16,6 +60,15 @@
   <symbol id="icon-rank" viewBox="0 0 24 24"><path d="m3 9 3 12h12l3-12-5 3-4-6-4 6Z"/><circle cx="2.5" cy="7" r="1.5"/><circle cx="12" cy="3.7" r="1.5"/><circle cx="21.5" cy="7" r="1.5"/></symbol>
   <symbol id="icon-player" viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="4"/><path d="M4 21a8 8 0 0 1 16 0Z"/></symbol>
   <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="m14 6 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></symbol>
+<symbol id="icon-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3ZM16 4a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 6v2h-3"/></symbol>
+<symbol id="icon-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+<symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/></symbol>
+<symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="icon-trophy" viewBox="0 0 24 24"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v3a5 5 0 0 0 5 5m9-8h4v3a5 5 0 0 1-5 5m-4 2v6m-5 0h10"/></symbol>
+<symbol id="icon-gear" viewBox="0 0 24 24"><path d="m10 2-1 3-3 1-3-1-2 4 2 2v2l-2 2 2 4 3-1 3 1 1 3h4l1-3 3-1 3 1 2-4-2-2v-2l2-2-2-4-3 1-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </svg>
 <header class="profile-brand">
   <a href="/home" aria-label="Dream Games home"><svg viewBox="0 0 32 24" aria-hidden="true"><use href="#icon-pad"/></svg>Dream Games</a>
@@ -29,8 +82,8 @@
         <p class="profile-visually-hidden" id="fighterStatus" role="status">Loading interactive character preview…</p>
       </div>
       <div class="fighter-controls">
-        <button type="button" id="fighterExpand">Full View</button>
-        <button type="button" id="fighterClose">Close</button>
+        <button type="button" id="fighterExpand"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-eye"/></svg> Full View</button>
+        <button type="button" id="fighterClose"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-close"/></svg> Close</button>
       </div>
     </div>
     <dialog id="fighterDialog" class="fighter-dialog" aria-label="Arena character full view"></dialog>
@@ -47,8 +100,8 @@
     </div>
     <p class="bio" id="bio"></p>
     <section class="profile-panel premium-social" aria-label="Social statistics">
-      <div class="profile-stat"><span>Followers</span><strong id="followers">—</strong></div>
-      <div class="profile-stat"><span>Likes</span><strong id="likes">—</strong></div>
+      <div class="profile-stat"><span><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-users"/></svg>Followers</span><strong id="followers">—</strong></div>
+      <div class="profile-stat"><span><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-heart"/></svg>Likes</span><strong id="likes">—</strong></div>
     </section>
     <section class="profile-panel premium-game" aria-label="Forest Survival statistics">
       <h2 class="game-title"><a href="/forest.html">
@@ -56,14 +109,14 @@
         Forest Survival 3D
       </a></h2>
       <div class="premium-game-grid">
-        <div class="profile-stat"><span>Points</span><strong id="points">—</strong></div>
-        <div class="profile-stat"><span>Kills</span><strong id="kills">—</strong></div>
-        <div class="profile-stat"><span>Rank</span><strong id="rank">—</strong></div>
+        <div class="profile-stat"><span><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-star"/></svg>Points</span><strong id="points">—</strong></div>
+        <div class="profile-stat"><span><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-target"/></svg>Kills</span><strong id="kills">—</strong></div>
+        <div class="profile-stat"><span><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-trophy"/></svg>Rank</span><strong id="rank">—</strong></div>
       </div>
     </section>
     <p class="profile-status" id="status" role="status" aria-live="polite"></p>
     <details class="profile-account">
-      <summary>Account</summary>
+      <summary><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-gear"/></svg><span>Account</span><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
       <p id="storageHint">Checking account…</p>
       <a class="pbtn" id="signIn" href="/login" hidden>Sign in with Google</a>
       <button type="button" class="pbtn signout" id="logout" hidden>Sign Out</button>
@@ -83,6 +136,6 @@ function guestData(){let p={};try{p=JSON.parse(localStorage.getItem(key)||'{}')|
 function draw(p){const name=String(p.name||'Player').trim()||'Player';$('displayName').textContent=name;$('initial').textContent=Array.from(name)[0].toUpperCase();if(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.photo||'')){$('avatar').src=p.photo;$('avatar').hidden=false;$('initial').hidden=true}const bio=String(p.about||'').trim();$('bio').textContent=bio||'No bio yet.';$('bio').classList.toggle('empty',!bio)}
 async function stats(signedIn){try{const token=signedIn?null:localStorage.getItem('dreamGamesLeaderboardToken');if(!signedIn&&!token)return;const {r,d}=await request('/api/leaderboard/me','POST',{token});if(r.ok&&d.player){for(const k of ['points','kills','rank'])$(k).textContent=k==='rank'&&d.player.rank?'#'+d.player.rank:d.player[k]??'—'}}catch{}}
 async function socialStats(){try{const {r,d}=await request('/api/chat/social/me');if(r.ok){$('followers').textContent=d.followers;$('likes').textContent=d.likes;if(d.gameStats?.linked){$('points').textContent=d.gameStats.points;$('kills').textContent=d.gameStats.kills??'—';$('rank').textContent=d.gameStats.rank?'#'+d.gameStats.rank:'—'}}}catch{}}
-async function init(){try{const {r,d}=await request('/api/profile');let own;if(r.ok&&d.profile){own=d.profile;draw(own);$('account').textContent='Google account';$('storageHint').textContent=d.email?'Signed in as '+d.email:'Profile saved to your Google-linked account.';$('logout').hidden=false}else if(r.status===401){own=guestData();draw(own);$('account').textContent='Guest player';$('storageHint').textContent='Your guest profile is stored in this browser.';$('signIn').hidden=false}else throw Error('Unable to load profile. Refresh to try again.');$('edit').hidden=false;const params=new URLSearchParams(location.search);if(params.has('saved')){$('status').textContent=params.has('sync')?'Profile saved. Name updates may take a moment.':'Profile saved.';history.replaceState(null,'','/profile')}const signedIn=r.ok;await stats(signedIn);await socialStats();try{const token=signedIn?null:localStorage.getItem('dreamGamesLeaderboardToken');if(token&&own?.name){await request('/api/chat/social/sync','POST',{...own,leaderboardToken:token});await socialStats()}}catch{}}catch(e){$('status').textContent=e.message;$('account').textContent='Unavailable';$('storageHint').textContent='Account could not be loaded.'}}
+async function init(){try{const {r,d}=await request('/api/profile');let own;if(r.ok&&d.profile){own=d.profile;draw(own);$('account').textContent='Google account';$('account').classList.add('google-linked');$('storageHint').textContent=d.email?'Signed in as '+d.email:'Profile saved to your Google-linked account.';$('logout').hidden=false}else if(r.status===401){own=guestData();draw(own);$('account').textContent='Guest player';$('storageHint').textContent='Your guest profile is stored in this browser.';$('signIn').hidden=false}else throw Error('Unable to load profile. Refresh to try again.');$('edit').hidden=false;const params=new URLSearchParams(location.search);if(params.has('saved')){$('status').textContent=params.has('sync')?'Profile saved. Name updates may take a moment.':'Profile saved.';history.replaceState(null,'','/profile')}const signedIn=r.ok;await stats(signedIn);await socialStats();try{const token=signedIn?null:localStorage.getItem('dreamGamesLeaderboardToken');if(token&&own?.name){await request('/api/chat/social/sync','POST',{...own,leaderboardToken:token});await socialStats()}}catch{}}catch(e){$('status').textContent=e.message;$('account').textContent='Unavailable';$('storageHint').textContent='Account could not be loaded.'}}
 $('logout').onclick=async()=>{try{$('logout').disabled=true;const {r}=await request('/api/auth/logout','POST',{});if(!r.ok)throw Error();location.assign('/login')}catch{$('logout').disabled=false;$('status').textContent='Sign out failed. Try again.'}};init();document.addEventListener('visibilitychange',()=>{if(!document.hidden)socialStats()});setInterval(()=>{if(!document.hidden)socialStats()},30000);
 </script><script src="/presence.js" defer></script><script src="/profile-viewer.js?v=equipped-compact-1" defer></script></body></html>
