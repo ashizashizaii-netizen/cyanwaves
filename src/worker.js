@@ -99,8 +99,24 @@ export class LeaderboardStore extends DurableObject {
       const p=sql.exec("SELECT name,about,photo,public_id FROM chat_profiles WHERE actor=?",target).toArray()[0];
       const count=k=>Number(sql.exec("SELECT COUNT(*) AS n FROM chat_reactions WHERE target=? AND kind=?",target,k).one().n);
       const has=k=>!!sql.exec("SELECT 1 FROM chat_reactions WHERE actor=? AND target=? AND kind=?",actor,target,k).toArray().length;
-      return {profile:p?{id:p.public_id,name:p.name,about:p.about,photo:p.photo}:null,followers:count("follow"),likes:count("like"),following:has("follow"),liked:has("like"),mine:actor===target};
+      return {profile:p?{id:p.public_id,name:p.name,about:p.about,photo:p.photo}:null,followers:count("follow"),followingCount:Number(sql.exec("SELECT COUNT(*) AS n FROM chat_reactions WHERE actor=? AND kind=\u0027follow\u0027",target).one().n),likes:count("like"),following:has("follow"),liked:has("like"),mine:actor===target};
     };
+    if(data.op==="social-list"){
+      const target=data.target ? sql.exec("SELECT actor FROM chat_profiles WHERE public_id=?",data.target).toArray()[0]?.actor : actor;
+      if(!target)return boardJson({error:"Profile not found"},404);
+      if(!["followers","following"].includes(data.tab))return boardJson({error:"Invalid list"},400);
+      const offset=Math.min(100000,Math.max(0,Number.parseInt(data.offset,10)||0));
+      const query=typeof data.query==="string"?data.query.trim().slice(0,64):"";
+      const incoming=data.tab==="followers";
+      const join=incoming?"r.actor":"r.target", filter=incoming?"r.target":"r.actor";
+      const items=sql.exec(`SELECT p.public_id AS id,p.name,CASE WHEN p.photo<>'' THEN 1 ELSE 0 END AS photo,
+        p.actor=? AS mine,EXISTS(SELECT 1 FROM chat_reactions f WHERE f.actor=? AND f.target=p.actor AND f.kind='follow') AS following
+        FROM chat_reactions r JOIN chat_profiles p ON p.actor=${join}
+        WHERE ${filter}=? AND r.kind='follow' AND (?=\u0027\u0027 OR instr(lower(p.name),lower(?))>0)
+        ORDER BY lower(p.name),p.public_id LIMIT 21 OFFSET ?`,actor,actor,target,query,query,offset).toArray();
+      const counts=sql.exec("SELECT (SELECT COUNT(*) FROM chat_reactions WHERE target=? AND kind='follow') AS followers,(SELECT COUNT(*) FROM chat_reactions WHERE actor=? AND kind='follow') AS following",target,target).one();
+      return boardJson({items:items.slice(0,20),next:items.length>20?offset+20:null,...counts});
+    }
     if(data.op==="social-me")return boardJson(card(actor));
     if(data.op==="profile-sync"){
       const hasPosted=!!sql.exec("SELECT 1 FROM chat_messages WHERE author=? LIMIT 1",actor).toArray().length;
@@ -448,9 +464,9 @@ async function publicChat(request,env,url){
  }
  const ip=request.headers.get("CF-Connecting-IP");
  const network=ip?await chatHash("net:"+Math.floor(Date.now()/86400000)+":"+ip):"";
- const op=url.pathname.endsWith("/social/me")?"social-me":url.pathname.endsWith("/social/card")?"social-card":url.pathname.endsWith("/social/react")?"social-react":url.pathname.endsWith("/social/sync")?"profile-sync":method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
- if((["social-react","profile-sync","report","send"].includes(op)&&method!=="POST")||(["social-card","social-me","read"].includes(op)&&method!=="GET"))return boardJson({error:"Method not allowed"},405);
- const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason,about,photo,target:url.searchParams.get("id")||data.target,kind:data.kind,active:data.active})});
+ const op=url.pathname.endsWith("/social/list")?"social-list":url.pathname.endsWith("/social/me")?"social-me":url.pathname.endsWith("/social/card")?"social-card":url.pathname.endsWith("/social/react")?"social-react":url.pathname.endsWith("/social/sync")?"profile-sync":method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
+ if((["social-react","profile-sync","report","send"].includes(op)&&method!=="POST")||(["social-list","social-card","social-me","read"].includes(op)&&method!=="GET"))return boardJson({error:"Method not allowed"},405);
+ const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason,about,photo,target:url.searchParams.get("id")||data.target,kind:data.kind,active:data.active,tab:url.searchParams.get("tab"),query:url.searchParams.get("q"),offset:url.searchParams.get("offset")})});
  let result=response;
  const ranking=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1"));
  const ownId=actor.slice(0,24);
@@ -564,7 +580,7 @@ export default {
       if(!env.LEADERBOARD)return boardJson({error:"Chat unavailable"},503);
       return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op:"avatar",actor:"0".repeat(64),target})});
     }
-    if (["/api/chat","/api/chat/report","/api/chat/moderate","/api/chat/social/me","/api/chat/social/card","/api/chat/social/react","/api/chat/social/sync"].includes(url.pathname))return publicChat(request,env,url);
+    if (["/api/chat","/api/chat/report","/api/chat/moderate","/api/chat/social/list","/api/chat/social/me","/api/chat/social/card","/api/chat/social/react","/api/chat/social/sync"].includes(url.pathname))return publicChat(request,env,url);
     if (url.pathname === "/chat" || url.pathname === "/chat/"){
       if(!["GET","HEAD"].includes(request.method))return boardJson({error:"Method not allowed"},405);
       return env.ASSETS.fetch(new Request(new URL("/chat",url),request));
