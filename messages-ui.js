@@ -341,10 +341,43 @@ get("composer").onsubmit = async event => {
   } catch(error) {if(active === room) showError("conversation-status",error);}
   finally {submit.disabled = false;}
 };
+let voiceSoundContext;
+function unlockVoiceSound() {
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return Promise.resolve(false);
+    if (!voiceSoundContext || voiceSoundContext.state === "closed") voiceSoundContext = new Audio();
+    return voiceSoundContext.resume().then(() => voiceSoundContext.state === "running").catch(() => false);
+  } catch { return Promise.resolve(false); }
+}
+async function playVoiceSound(joined, ready = unlockVoiceSound()) {
+  try {
+    if (!await ready || voiceSoundContext?.state !== "running") return;
+    const ctx = voiceSoundContext;
+    const start = ctx.currentTime + 0.025;
+    (joined ? [520, 780] : [780, 520]).forEach((frequency, i) => {
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const time = start + i * 0.13;
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.exponentialRampToValueAtTime(0.16, time + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(time);
+      oscillator.stop(time + 0.17);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    });
+  } catch { /* Notification failure must not interrupt voice. */ }
+}
+
 async function stopVoice() {
   const call = voice;
   voice = null;
   call?.close();
+  if (call) void playVoiceSound(false);
   get("voice-panel").hidden = true;
   get("voice-people").textContent = "";
   get("join-voice").hidden = active?.kind === "personal";
@@ -352,6 +385,7 @@ async function stopVoice() {
 }
 get("join-voice").onclick = async () => {
   if (!active || joiningVoice || voice) return;
+  const soundReady = unlockVoiceSound();
   const room = active;
   joiningVoice = true;
   get("join-voice").disabled = true;
@@ -367,6 +401,7 @@ get("join-voice").onclick = async () => {
     voice = call;
     get("join-voice").hidden = true;
     get("voice-panel").hidden = false;
+    void playVoiceSound(true, soundReady);
   } catch(error) {call.close();if(active === room) showError("conversation-status",error);}
   finally {joiningVoice = false;get("join-voice").disabled = false;}
 };
