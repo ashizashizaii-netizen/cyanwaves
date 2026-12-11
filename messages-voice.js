@@ -105,7 +105,7 @@ export class VoiceRoom {
       const {people,signals} = await this.request("voice-poll",{after:this.after});
       if (this.closed) return;
       this.errors = 0;
-      this.events.people(people.map(person => person.name));
+      this.events.people(people);
       const online = new Set(people.map(person => person.connection));
       for (const id of this.peers.keys()) if (!online.has(id)) this.drop(id);
       for (const entry of signals) {
