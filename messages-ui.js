@@ -341,6 +341,96 @@ get("composer").onsubmit = async event => {
   } catch(error) {if(active === room) showError("conversation-status",error);}
   finally {submit.disabled = false;}
 };
+// Voice card uses the existing room lifecycle.
+const voicePanel = get("voice-panel");
+const voiceHead = voicePanel.firstElementChild;
+const voiceGrid = document.createElement("div");
+voiceGrid.className = "voice-grid";
+const voiceControls = document.createElement("div");
+voiceControls.className = "voice-controls";
+const voiceFooter = document.createElement("div");
+voiceFooter.className = "voice-footer";
+const voiceMin = document.createElement("button");
+voiceMin.type = "button";
+voiceMin.textContent = "−";
+voiceMin.setAttribute("aria-label","Minimize voice room");
+const voiceHeader = document.createElement("div");
+voiceHeader.className = "voice-head";
+voicePanel.prepend(voiceHeader);
+voiceHeader.append(voiceHead,voiceMin);
+const speaker = document.createElement("button");
+speaker.type = "button";
+speaker.textContent = "Speaker on";
+speaker.setAttribute("aria-pressed","true");
+let speakerMuted = false, voiceMembers = [], voiceStarted = 0;
+let meterContext, meters = new Map();
+function refreshVoiceCards() {
+  voiceGrid.replaceChildren();
+  for (const person of voiceMembers) {
+    const tile = document.createElement("div");
+    tile.className = "voice-member";
+    tile.dataset.connection = person.connection;
+    const avatar = document.createElement("span");
+    avatar.className = "voice-avatar";
+    avatar.textContent = (person.name || "?").slice(0,1).toUpperCase();
+    const name = document.createElement("strong");
+    name.textContent = person.name || "Member";
+    const state = document.createElement("small");
+    state.textContent = person.connection === voice?.connection ? (voice?.stream?.getAudioTracks()[0]?.enabled ? "Mic on" : "Muted") : "Listening";
+    tile.append(avatar,name,state);
+    voiceGrid.append(tile);
+  }
+}
+function resetVoiceMeters() {
+  for (const m of meters.values()) {try {m.source.disconnect();m.analyser.disconnect();} catch {}}
+  meters.clear();
+}
+voiceMin.onclick = () => {
+  const mini = voicePanel.classList.toggle("minimized");
+  voiceMin.textContent = mini ? "+" : "−";
+  voiceMin.setAttribute("aria-label",mini ? "Expand voice room" : "Minimize voice room");
+};
+speaker.onclick = () => {
+  speakerMuted = !speakerMuted;
+  speaker.textContent = speakerMuted ? "Speaker off" : "Speaker on";
+  speaker.setAttribute("aria-pressed",String(!speakerMuted));
+  for (const media of get("voice-audio").querySelectorAll("audio")) media.muted = speakerMuted;
+};
+voicePanel.append(voiceGrid,voiceControls,voiceFooter,get("voice-audio"));
+voiceControls.append(get("mic"),speaker,get("leave-voice"));
+get("mic").setAttribute("aria-pressed","false");
+setInterval(() => {
+  if (!voice) return;
+  const seconds = Math.floor((Date.now()-voiceStarted)/1000);
+  voiceFooter.textContent = "Voice room · " + Math.floor(seconds/60).toString().padStart(2,"0") + ":" + (seconds%60).toString().padStart(2,"0");
+  for (const media of get("voice-audio").querySelectorAll("audio")) media.muted = speakerMuted;
+  for (const tile of voiceGrid.children) {
+    const id = tile.dataset.connection;
+    const local = id === voice.connection;
+    const stream = local ? voice.stream : voice.peers.get(id)?.media.srcObject;
+    const track = stream?.getAudioTracks()[0];
+    let speaking = false;
+    if (track?.enabled && !track.muted && track.readyState === "live" && meterContext?.state === "running") {
+      try {
+        let m = meters.get(id);
+        if (!m || m.stream !== stream) {
+          if (m) {m.source.disconnect();m.analyser.disconnect();}
+          const source = meterContext.createMediaStreamSource(stream);
+          const analyser = meterContext.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          m = {stream,source,analyser,data:new Uint8Array(256)};
+          meters.set(id,m);
+        }
+        m.analyser.getByteTimeDomainData(m.data);
+        speaking = Math.sqrt(m.data.reduce((sum,x)=>sum+((x-128)/128)**2,0)/m.data.length) > 0.025;
+      } catch {}
+    }
+    tile.classList.toggle("speaking",speaking);
+    tile.lastElementChild.textContent = local ? (track?.enabled ? (speaking?"Speaking":"Mic on") : "Muted") : (speaking?"Speaking":"In room");
+  }
+  for (const [id,m] of meters) if (!voiceMembers.some(p=>p.connection===id)) {m.source.disconnect();m.analyser.disconnect();meters.delete(id);}
+},160);
 let voiceSoundContext;
 function unlockVoiceSound() {
   try {
@@ -379,6 +469,9 @@ async function stopVoice() {
   call?.close();
   if (call) void playVoiceSound(false);
   get("voice-panel").hidden = true;
+  voicePanel.classList.remove("minimized"); voiceMin.textContent = "−"; voiceMin.setAttribute("aria-label","Minimize voice room");
+  voiceMembers = []; voiceGrid.replaceChildren(); resetVoiceMeters();
+  get("mic").setAttribute("aria-pressed","false");
   get("voice-people").textContent = "";
   get("join-voice").hidden = active?.kind === "personal";
   get("mic").textContent = "Unmute";
@@ -386,12 +479,13 @@ async function stopVoice() {
 get("join-voice").onclick = async () => {
   if (!active || joiningVoice || voice) return;
   const soundReady = unlockVoiceSound();
+  meterContext = voiceSoundContext;
   const room = active;
   joiningVoice = true;
   get("join-voice").disabled = true;
   get("conversation-status").textContent = "";
   const call = new VoiceRoom(room.id,api,get("voice-audio"), {
-    people(names) {get("voice-people").textContent = names.length + " in voice · " + names.join(", ");},
+    people(people) { if (voice !== call) return; voiceMembers = people; get("voice-people").textContent = people.length + " in voice"; refreshVoiceCards(); },
     status(text) {get("voice-title").textContent = text;},
     end(error) {if (voice === call) {stopVoice();showError("conversation-status",error);}}
   });
@@ -399,6 +493,7 @@ get("join-voice").onclick = async () => {
     await call.join();
     if (active !== room) {call.close();return;}
     voice = call;
+    voiceStarted = Date.now(); speakerMuted = false; speaker.textContent = "Speaker on"; speaker.setAttribute("aria-pressed","true");
     get("join-voice").hidden = true;
     get("voice-panel").hidden = false;
     void playVoiceSound(true, soundReady);
@@ -411,7 +506,7 @@ get("mic").onclick = async () => {
   get("mic").disabled = true;
   try {
     const muted = await call.toggleMic();
-    if (call === voice) get("mic").textContent = muted ? "Unmute" : "Mute";
+    if (call === voice) {get("mic").textContent = muted ? "Unmute" : "Mute";get("mic").setAttribute("aria-pressed",String(!muted));}
   } catch(error) {showError("conversation-status",error);}
   finally {get("mic").disabled = false;}
 };
