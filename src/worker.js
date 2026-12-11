@@ -118,6 +118,11 @@ export class LeaderboardStore extends DurableObject {
       return boardJson({items:items.slice(0,20),next:items.length>20?offset+20:null,...counts});
     }
     if(data.op==="social-me")return boardJson(card(actor));
+    if(data.op==="profile-share"){
+      if(data.allowPublish!==true)return boardJson({error:"Sign in to share your profile"},401);
+      if(!savePublic(true))return boardJson({error:"Invalid profile"},400);
+      return boardJson(card(actor));
+    }
     if(data.op==="profile-sync"){
       const hasPosted=!!sql.exec("SELECT 1 FROM chat_messages WHERE author=? LIMIT 1",actor).toArray().length;
       savePublic(hasPosted);
@@ -464,9 +469,10 @@ async function publicChat(request,env,url){
  }
  const ip=request.headers.get("CF-Connecting-IP");
  const network=ip?await chatHash("net:"+Math.floor(Date.now()/86400000)+":"+ip):"";
- const op=url.pathname.endsWith("/social/list")?"social-list":url.pathname.endsWith("/social/me")?"social-me":url.pathname.endsWith("/social/card")?"social-card":url.pathname.endsWith("/social/react")?"social-react":url.pathname.endsWith("/social/sync")?"profile-sync":method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
- if((["social-react","profile-sync","report","send"].includes(op)&&method!=="POST")||(["social-list","social-card","social-me","read"].includes(op)&&method!=="GET"))return boardJson({error:"Method not allowed"},405);
- const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason,about,photo,target:url.searchParams.get("id")||data.target,kind:data.kind,active:data.active,tab:url.searchParams.get("tab"),query:url.searchParams.get("q"),offset:url.searchParams.get("offset")})});
+ const op=url.pathname.endsWith("/social/share")?"profile-share":url.pathname.endsWith("/social/list")?"social-list":url.pathname.endsWith("/social/me")?"social-me":url.pathname.endsWith("/social/card")?"social-card":url.pathname.endsWith("/social/react")?"social-react":url.pathname.endsWith("/social/sync")?"profile-sync":method==="GET"?"read":url.pathname.endsWith("/report")?"report":"send";
+ if((["profile-share","social-react","profile-sync","report","send"].includes(op)&&method!=="POST")||(["social-list","social-card","social-me","read"].includes(op)&&method!=="GET"))return boardJson({error:"Method not allowed"},405);
+ if(op==="profile-share"&&!signedIn)return boardJson({error:"Sign in to share your profile"},401);
+ const response=await env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op,actor,name,body:data.body,nonce:data.nonce,network,id:data.id,reason:data.reason,about,photo,target:url.searchParams.get("id")||data.target,kind:data.kind,active:data.active,allowPublish:op==="profile-share"&&signedIn,tab:url.searchParams.get("tab"),query:url.searchParams.get("q"),offset:url.searchParams.get("offset")})});
  let result=response;
  const ranking=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("forest-survival-global-v1"));
  const ownId=actor.slice(0,24);
@@ -580,7 +586,7 @@ export default {
       if(!env.LEADERBOARD)return boardJson({error:"Chat unavailable"},503);
       return env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1")).fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op:"avatar",actor:"0".repeat(64),target})});
     }
-    if (["/api/chat","/api/chat/report","/api/chat/moderate","/api/chat/social/list","/api/chat/social/me","/api/chat/social/card","/api/chat/social/react","/api/chat/social/sync"].includes(url.pathname))return publicChat(request,env,url);
+    if (["/api/chat","/api/chat/report","/api/chat/moderate","/api/chat/social/share","/api/chat/social/list","/api/chat/social/me","/api/chat/social/card","/api/chat/social/react","/api/chat/social/sync"].includes(url.pathname))return publicChat(request,env,url);
     if (url.pathname === "/chat" || url.pathname === "/chat/"){
       if(!["GET","HEAD"].includes(request.method))return boardJson({error:"Method not allowed"},405);
       return env.ASSETS.fetch(new Request(new URL("/chat",url),request));
