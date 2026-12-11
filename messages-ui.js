@@ -358,9 +358,21 @@ const voiceHeader = document.createElement("div");
 voiceHeader.className = "voice-head";
 voicePanel.prepend(voiceHeader);
 voiceHeader.append(voiceHead,voiceMin);
+const voiceIcons = {
+mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>',
+micOff:'<path d="m3 3 18 18M9 9v3a3 3 0 0 0 5 2M9 5a3 3 0 0 1 6 0v3M5 10v2a7 7 0 0 0 12 5M19 10v2a7 7 0 0 1-.3 2M12 19v3M8 22h8"/>',
+speaker:'<path d="M3 9v6h4l5 4V5L7 9H3Z M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
+speakerOff:'<path d="M3 9v6h4l5 4V5L7 9H3Z M16 9l6 6m0-6-6 6"/>',
+leave:'<path d="M3 15v-3a2 2 0 0 1 1-1.7 16 16 0 0 1 16 0 2 2 0 0 1 1 1.7v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-2a10 10 0 0 0-6 0v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/>'
+};
+function setVoiceIcon(button, icon, label) {
+button.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+voiceIcons[icon]+'</svg>';
+button.setAttribute("aria-label",label); button.title=label;
+Object.assign(button.style,{width:"48px",height:"48px",minWidth:"48px",minHeight:"48px",padding:"0",borderRadius:"50%",display:"inline-flex",alignItems:"center",justifyContent:"center",flex:"0 0 48px",color:"white"});
+}
 const speaker = document.createElement("button");
 speaker.type = "button";
-speaker.textContent = "Speaker on";
+setVoiceIcon(speaker,"speaker","Mute speaker");
 speaker.setAttribute("aria-pressed","true");
 let speakerMuted = false, voiceMembers = [], voiceStarted = 0;
 let meterContext, meters = new Map();
@@ -392,12 +404,14 @@ voiceMin.onclick = () => {
 };
 speaker.onclick = () => {
   speakerMuted = !speakerMuted;
-  speaker.textContent = speakerMuted ? "Speaker off" : "Speaker on";
+  setVoiceIcon(speaker,speakerMuted ? "speakerOff" : "speaker",speakerMuted ? "Unmute speaker" : "Mute speaker");
   speaker.setAttribute("aria-pressed",String(!speakerMuted));
   for (const media of get("voice-audio").querySelectorAll("audio")) media.muted = speakerMuted;
 };
 voicePanel.append(voiceGrid,voiceControls,voiceFooter,get("voice-audio"));
 voiceControls.append(get("mic"),speaker,get("leave-voice"));
+setVoiceIcon(get("mic"),"micOff","Unmute microphone");
+setVoiceIcon(get("leave-voice"),"leave","Disconnect");
 get("mic").setAttribute("aria-pressed","false");
 setInterval(() => {
   if (!voice) return;
@@ -474,7 +488,7 @@ async function stopVoice() {
   get("mic").setAttribute("aria-pressed","false");
   get("voice-people").textContent = "";
   get("join-voice").hidden = active?.kind === "personal";
-  get("mic").textContent = "Unmute";
+  setVoiceIcon(get("mic"),"micOff","Unmute microphone");
 }
 get("join-voice").onclick = async () => {
   if (!active || joiningVoice || voice) return;
@@ -493,7 +507,7 @@ get("join-voice").onclick = async () => {
     await call.join();
     if (active !== room) {call.close();return;}
     voice = call;
-    voiceStarted = Date.now(); speakerMuted = false; speaker.textContent = "Speaker on"; speaker.setAttribute("aria-pressed","true");
+    voiceStarted = Date.now(); speakerMuted = false; setVoiceIcon(speaker,"speaker","Mute speaker"); speaker.setAttribute("aria-pressed","true");
     get("join-voice").hidden = true;
     get("voice-panel").hidden = false;
     void playVoiceSound(true, soundReady);
@@ -506,7 +520,7 @@ get("mic").onclick = async () => {
   get("mic").disabled = true;
   try {
     const muted = await call.toggleMic();
-    if (call === voice) {get("mic").textContent = muted ? "Unmute" : "Mute";get("mic").setAttribute("aria-pressed",String(!muted));}
+    if (call === voice) {setVoiceIcon(get("mic"),muted ? "micOff" : "mic",muted ? "Unmute microphone" : "Mute microphone");get("mic").setAttribute("aria-pressed",String(!muted));}
   } catch(error) {showError("conversation-status",error);}
   finally {get("mic").disabled = false;}
 };
