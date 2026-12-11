@@ -281,6 +281,7 @@ function openRoom(item) {
   get("join-voice").hidden = item.kind === "personal";
   get("join-voice").textContent = "Join voice";
   get("conversation-status").textContent = "";
+  get("composer").hidden = item.kind === "personal";
   readRoom();
 }
 async function readRoom() {
@@ -291,9 +292,25 @@ async function readRoom() {
     const data = await api("read",{room:room.id,markRead:true});
     if (active !== room) return;
     get("join-voice").textContent = data.voiceCount ? "Join voice · "+data.voiceCount : "Join voice";
-    const fingerprint = JSON.stringify(data.messages);
+    const allowed = room.kind !== "personal" || data.consent === "accepted";
+    get("composer").hidden = !allowed;
+    const fingerprint = JSON.stringify([data.messages,data.consent,data.requester]);
     if (fingerprint === lastRender) return;
     const posts = get("posts");
+    if (!allowed) {
+      const box = create("div","","post");
+      const state = data.consent;
+      box.append(create("p",state==="pending" ? (data.requester===me ? "Chat request pending." : "This player sent you a chat request.") : state==="declined" ? "Chat request declined." : "Send a chat request to start messaging."));
+      const act = op => async () => {
+        try { await api(op,{room:room.id}); lastRender=""; await readRoom(); }
+        catch(error) {showError("conversation-status",error);}
+      };
+      if (state==="draft") box.append(button("Send Chat Request",act("request-chat")));
+      if (state==="pending" && data.requester!==me) box.append(button("Accept",act("accept-chat")),button("Decline",act("decline-chat")));
+      posts.replaceChildren(box);
+      lastRender=fingerprint;
+      return;
+    }
     const nearBottom = posts.scrollHeight-posts.scrollTop-posts.clientHeight < 100;
     posts.replaceChildren(...data.messages.map(message => {
       const mine = message.author === me;
@@ -328,7 +345,7 @@ get("composer").onsubmit = async event => {
   const field = get("body");
   const submit = event.currentTarget.querySelector("button");
   const body = field.value.trim();
-  if (!room || !body || submit.disabled) return;
+  if (!room || !body || submit.disabled || get("composer").hidden) return;
   if (pendingMessage?.body !== body) pendingMessage = {body,nonce:crypto.randomUUID()};
   submit.disabled = true;
   try {
@@ -530,5 +547,17 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) active ? readRoom() : refreshList();
 });
 selectTab(currentTab);
-refreshList();
+const profileTarget = new URLSearchParams(location.search).get("target");
+if (/^[a-f0-9]{24}$/.test(profileTarget||"")) {
+  (async()=>{
+    selectTab("personal");
+    await refreshList();
+    try {
+      const result=await api("direct",{target:profileTarget});
+      await refreshList();
+      openRoom(items.find(item=>item.id===result.id)||{id:result.id,name:"Player",kind:"personal"});
+      history.replaceState(null,"",location.pathname);
+    } catch(error) {showError("list-status",error);}
+  })();
+} else refreshList();
 setInterval(() => {if (!document.hidden) active ? readRoom() : refreshList();}, 12000);
