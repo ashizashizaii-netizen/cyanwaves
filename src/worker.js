@@ -496,6 +496,11 @@ async function messageCenter(request,env,url){
  const moderator=(env.MESSAGE_MODERATOR_IDS||"").split(/[\s,]+/).includes(actor);
  if(body.op==="moderate"&&!moderator)return boardJson({error:"Forbidden"},403);
  const act=data=>store.fetch("https://internal/message-center",{method:"POST",body:JSON.stringify({...data,actor,moderator,name:boardName(identity.name)||"Player"})});
+ if(body.op==="direct" && /^[a-f0-9]{24}$/.test(body.target||"") && body.target!==actor){
+  const publicStore=env.LEADERBOARD.get(env.LEADERBOARD.idFromName("dream-public-chat-v1"));
+  const card=await publicStore.fetch("https://internal/public-chat",{method:"POST",body:JSON.stringify({op:"social-card",actor:await chatHash("google:"+identity.chatId),target:body.target})});
+  if(card.ok){const profile=(await card.json()).profile;if(profile?.id===body.target)body.targetName=boardName(profile.name)||"Player";}
+ }
  const result=await act(body);
  if(body.op!=="voice-join"||!result.ok)return result;
  const fallback=[{urls:"stun:stun.cloudflare.com:3478"}];
