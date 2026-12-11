@@ -1105,10 +1105,17 @@ scene.onBeforeRenderObservable.add(()=>{const dt=Math.min(engine.getDeltaTime()/
 let v=new BABYLON.Vector3(Math.sin(yaw)*f+Math.cos(yaw)*r,0,Math.cos(yaw)*f-Math.sin(yaw)*r);
 if(v.length()>1)v.normalize();
 const sprint=!crouchOn&&!adsOn&&(keys.ShiftLeft||keys.ShiftRight||Math.hypot(stick.x,stick.y)>=.92)&&v.length()>.15;
-player.rotation.y=yaw;
+// Turn the character toward movement while leaving camera yaw unchanged.
+// Keep camera-facing orientation during ADS for the existing aiming system.
+if(adsOn){
+ player.rotation.y+=Math.atan2(Math.sin(yaw-player.rotation.y),Math.cos(yaw-player.rotation.y))*(1-Math.exp(-dt*18));
+}else if(v.lengthSquared()>.0225){
+ const heading=Math.atan2(v.x,v.z);
+ player.rotation.y+=Math.atan2(Math.sin(heading-player.rotation.y),Math.cos(heading-player.rotation.y))*(1-Math.exp(-dt*12));
+}
 const movement=movePlayer(dt,v,crouchOn?CROUCH_SPEED:adsOn?ADS_SPEED:sprint?RUN_SPEED:WALK_SPEED);
 if(!playerMotion.grounded&&crouchOn)setCrouch(false);
-if(animateLocomotion(playerRig,dt,movement,yaw,playerMotion,crouchOn))SFX.play('step',null,crouchOn?.38:playerRig.runBlend>.5?1.2:.75);
+if(animateLocomotion(playerRig,dt,movement,player.rotation.y,playerMotion,crouchOn))SFX.play('step',null,crouchOn?.38:playerRig.runBlend>.5?1.2:.75);
 const diffBefore=player.position.subtract(bot.position);diffBefore.y=0;
 const beforeBot=bot.position.clone(),botDist=diffBefore.length();
 bot.rotation.y=Math.atan2(diffBefore.x,diffBefore.z);
