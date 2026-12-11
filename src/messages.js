@@ -78,7 +78,11 @@ export function messagesStore(storage, data) {
     let label = "", pair = null;
     const kind = op === "direct" ? "personal" : data.kind;
     if (op === "direct") {
-      if (!publicId.test(target || "") || target === actor || !one("SELECT id FROM message_users WHERE id=?", target)) return fail("Player not found", 404);
+      if (!publicId.test(target || "") || target === actor) return fail("Player not found", 404);
+      if (!one("SELECT id FROM message_users WHERE id=?", target)) {
+        if (typeof data.targetName !== "string" || !data.targetName.trim()) return fail("Player not found",404);
+        sql.exec("INSERT OR IGNORE INTO message_users VALUES(?,?)",target,data.targetName);
+      }
       pair = [actor, target].sort().join(":");
     } else {
       label = typeof data.label === "string" ? data.label.trim() : "";
