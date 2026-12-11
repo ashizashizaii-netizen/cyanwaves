@@ -59,3 +59,24 @@ body { background:var(--message-bg); color:#f6efff; }
 .moderation-post { padding:10px 0; border-bottom:1px solid var(--message-line); overflow-wrap:anywhere; }
 .moderation-post p { white-space:pre-wrap; }
 .moderation-post button { margin:0 6px 6px 0; font-size:.8rem; }
+
+
+/* Dream Games voice room card */
+.voice-panel {position:fixed;z-index:30;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 28px));box-sizing:border-box;max-height:80dvh;overflow:auto;display:flex;flex-direction:column;align-items:stretch;gap:14px;padding:18px;border:1px solid #a65cff;border-radius:24px;background:radial-gradient(ellipse at bottom right,#35205e,transparent 55%),#111322;box-shadow:0 16px 65px #000a,0 0 24px #8545df55;}
+.voice-panel .voice-head {display:flex;align-items:center;gap:10px}
+.voice-panel .voice-head>div {flex:1;min-width:0}
+.voice-panel #voice-title {font-size:1.1rem}
+.voice-panel #voice-people {color:#63df8d}
+.voice-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.voice-member {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:112px;padding:12px 4px;border:1px solid #ffffff12;border-radius:16px;background:#191c30;color:#fff;overflow-wrap:anywhere;text-align:center}
+.voice-avatar {display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:linear-gradient(145deg,#7042bf,#292c59);font-size:1.35rem;font-weight:800;border:3px solid #ffffff22}
+.voice-member.speaking .voice-avatar {border-color:#48f47d;box-shadow:0 0 15px #48f47d88}
+.voice-member small {color:#a9aec8;white-space:normal}
+.voice-controls {display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.voice-panel .voice-controls button {border-radius:28px;min-height:46px;background:#272b45;border:1px solid #ffffff15}
+.voice-panel #mic[aria-pressed=true] {background:#e7d8ff;color:#5522a0}
+.voice-panel #leave-voice {background:#e33348;color:white}
+.voice-footer {text-align:center;color:#a9aec8;font-size:.8rem}
+.voice-panel.minimized {top:auto;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:10px 14px}
+.voice-panel.minimized .voice-grid,.voice-panel.minimized .voice-footer {display:none}
+@media(max-width:480px){.voice-panel{padding:14px}.voice-member{min-height:94px}.voice-avatar{width:48px;height:48px}}
