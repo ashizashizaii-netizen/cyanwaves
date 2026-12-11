@@ -13,7 +13,8 @@ export function messagesStore(storage, data) {
   const one = (query, ...args) => rows(query, ...args)[0];
   const {actor, name, op, room, target} = data;
   const now = Date.now();
-  sql.exec(`CREATE TABLE IF NOT EXISTS message_users(id TEXT PRIMARY KEY,name TEXT NOT NULL);
+  sql.exec(`CREATE TABLE IF NOT EXISTS message_requests(room TEXT PRIMARY KEY, sender TEXT NOT NULL, status TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS message_users(id TEXT PRIMARY KEY,name TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS message_rooms(id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL,owner TEXT,created INTEGER NOT NULL,pair TEXT UNIQUE);
     CREATE TABLE IF NOT EXISTS message_members(room TEXT NOT NULL,user TEXT NOT NULL,read_id INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(room,user));
     CREATE INDEX IF NOT EXISTS message_members_user ON message_members(user,room);
@@ -63,7 +64,7 @@ export function messagesStore(storage, data) {
       FROM message_members m JOIN message_rooms r ON r.id=m.room
       LEFT JOIN message_members other ON r.kind='personal' AND other.room=r.id AND other.user<>m.user
       LEFT JOIN message_users peer ON peer.id=other.user
-      WHERE m.user=? ORDER BY COALESCE(lastAt,r.created) DESC`, actor, actor),
+      WHERE m.user=? AND (r.kind<>'personal' OR EXISTS(SELECT 1 FROM message_requests q WHERE q.room=r.id AND (q.sender=m.user OR q.status<>'draft')) OR EXISTS(SELECT 1 FROM message_posts p WHERE p.room=r.id)) ORDER BY COALESCE(lastAt,r.created) DESC`, actor, actor),
       invites: rows("SELECT r.id,r.name,r.kind FROM message_invites i JOIN message_rooms r ON r.id=i.room WHERE i.user=?", actor)});
   }
   if (op === "discover") return list("SELECT id,name FROM message_rooms WHERE kind='public' ORDER BY created DESC LIMIT 100");
@@ -90,7 +91,7 @@ export function messagesStore(storage, data) {
       const id = crypto.randomUUID();
       sql.exec("INSERT INTO message_rooms VALUES(?,?,?,?,?,?)", id, label, kind, op === "create" ? actor : null, now, pair);
       addMember(id);
-      if (pair) sql.exec("INSERT INTO message_members(room,user) VALUES(?,?)", id, target);
+      if (pair) { sql.exec("INSERT INTO message_members(room,user) VALUES(?,?)", id, target); sql.exec("INSERT INTO message_requests VALUES(?,?,'draft')",id,actor); }
       return reply({id});
     });
   }
@@ -109,6 +110,19 @@ export function messagesStore(storage, data) {
     });
   }
   if (!member(actor)) return fail("Conversation not found", 404);
+  const request = entry.kind === "personal" ? one("SELECT sender,status FROM message_requests WHERE room=?",room) : null;
+  const consent = entry.kind !== "personal" ? "accepted" : request?.status || "draft";
+  if (["request-chat","accept-chat","decline-chat"].includes(op)) {
+    if (entry.kind !== "personal") return fail("Personal conversation required",400);
+    if (op === "request-chat") {
+      if (consent !== "draft") return fail("Request already processed",409);
+      sql.exec("INSERT INTO message_requests VALUES(?,?,'pending') ON CONFLICT(room) DO UPDATE SET sender=excluded.sender,status='pending' WHERE status='draft'",room,actor);
+    } else {
+      if (consent !== "pending" || request.sender === actor) return fail("Only the recipient can respond",403);
+      sql.exec("UPDATE message_requests SET status=? WHERE room=?",op==="accept-chat"?"accepted":"declined",room);
+    }
+    return reply({ok:true});
+  }
   const owns = entry.owner === actor;
   const manages = owns || !!one("SELECT 1 FROM message_group_admins WHERE room=? AND user=?", room, actor);
   if (op === "leave" || op === "remove" || op === "set-admin") {
@@ -153,9 +167,10 @@ export function messagesStore(storage, data) {
     const lastId = messages.at(-1)?.id;
     if (lastId && data.markRead === true) sql.exec("UPDATE message_members SET read_id=? WHERE room=? AND user=? AND read_id<?", lastId, room, actor, lastId);
     const voiceCount = entry.kind === "personal" ? 0 : one("SELECT COUNT(*) AS total FROM message_voice WHERE room=? AND heartbeat>?", room, now-voiceLifetime).total;
-    return reply({messages, voiceCount});
+    return reply({messages:consent==='accepted'?messages:[], voiceCount, consent, requester:request?.sender||null});
   }
   if (op === "send") {
+    if(consent !== "accepted") return fail("Chat request must be accepted first",403);
     if (one("SELECT 1 FROM message_mutes WHERE user=? AND expires>?", actor, now)) return fail("Messaging is temporarily muted", 403);
     const body = typeof data.body === "string" ? data.body.trim() : "";
     if (!body || body.length > 500 || !roomId.test(data.nonce || "")) return fail("Enter a valid message", 400);
