@@ -63,7 +63,7 @@ function startAvatar(){
 const portraitMode = view.querySelector(".portrait-mode");
 function setPortrait(mode) {
   view.dataset.portrait = mode;
-  portraitMode.textContent = mode === "3d" ? "Show 2D" : "Show 3D";
+  portraitMode.setAttribute("aria-label",mode === "3d" ? "Show 2D" : "Show 3D"); portraitMode.title=portraitMode.getAttribute("aria-label");
   if (mode === "3d") startAvatar();
   else avatar?.stop();
 }
