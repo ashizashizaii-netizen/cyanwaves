@@ -26,21 +26,22 @@ let voice = null, joiningVoice = false, listing = false, reading = false;
 function selectTab(tab, focus = false) {
   currentTab = tab;
   sessionStorage.setItem("dream-message-tab", tab);
-  for (const name of ["groups","personal"]) {
+  for (const name of ["groups","ai-call","personal"]) {
     const selected = name === tab;
     get(name).hidden = !selected;
     get(name+"-tab").setAttribute("aria-selected", selected);
     get(name+"-tab").tabIndex = selected ? 0 : -1;
   }
+  get("new-conversation").hidden = tab === "ai-call";
   get("new-conversation").setAttribute("aria-label", tab === "groups" ? "New group" : "New personal message");
   if (focus) get(tab+"-tab").focus();
 }
-for (const tab of ["groups","personal"]) {
+for (const tab of ["groups","ai-call","personal"]) {
   get(tab+"-tab").onclick = () => selectTab(tab);
   get(tab+"-tab").onkeydown = event => {
     if (!["ArrowLeft","ArrowRight"].includes(event.key)) return;
     event.preventDefault();
-    selectTab(tab === "groups" ? "personal" : "groups", true);
+    selectTab(tab === "groups" ? "ai-call" : tab === "ai-call" ? (event.key === "ArrowLeft" ? "groups" : "personal") : "ai-call", true);
   };
 }
 let touch;
