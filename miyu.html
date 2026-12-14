@@ -94,7 +94,7 @@ async function sarvamSpeak(t,generation){
  await new Promise((resolve,reject)=>{
   audio.onended=resolve;audio.onerror=()=>reject(Error("Audio playback failed"));
   audio.play().then(()=>{if(generation===callGeneration){run=avatar?.begin(t);status("Miyu സംസാരിക്കുന്നു…")}}).catch(reject);
- }).finally(()=>{avatar?.end(run);stopSarvamAudio();speaking=false});
+ }).finally(()=>{avatar?.end(run);if(currentAudio===audio)stopSarvamAudio();speaking=false});
 }
 previewButton.addEventListener("click",async()=>{
  if(processing||speaking)return;
@@ -150,8 +150,9 @@ function startWaitingCue(){
  },2600);
 }
 function status(t){statusEl.textContent=t}
-function listen(){if(!active||muted||processing||speaking||!recognition)return;try{recognition.start();status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ") }catch(e){}}
+function listen(){if(!active||muted||processing||!recognition||!voiceStarted||!voicePanel.hidden)return;try{recognition.start();if(!speaking)status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ")}catch(e){}}
 function stopListen(){try{recognition?.stop()}catch(e){}}
+function interruptMiyu(){if(!speaking)return;stopSarvamAudio();window.speechSynthesis?.cancel();finishSpeech?.();finishSpeech=null;avatar?.stop();speaking=false;status("നിങ്ങളുടെ ശബ്ദം കേൾക്കുന്നു…")}
 function say(t) {
   return new Promise(resolve=>{
     if(!active || !window.speechSynthesis){resolve();return}
@@ -183,7 +184,7 @@ async function speakSelected(text,generation){
  if(voiceSelect.value!=="browser")await sarvamSpeak(text,generation);
  else await say(text);
 }
-async function askVoice(message){if(!active||processing)return;const generation=callGeneration;processing=true;stopListen();startWaitingCue();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");try{const r=await fetch("/api/miyu/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory})});const d=await r.json();if(!active||generation!==callGeneration)return;if(!r.ok||!d.reply)throw Error(d.error||"AI unavailable");callHistory.push({role:"user",text:message},{role:"model",text:d.reply});callHistory=callHistory.slice(-12);stopCues();await speakSelected(d.reply,generation)}catch(e){if(generation===callGeneration)status("മറുപടി ലഭിച്ചില്ല: "+e.message)}finally{if(generation===callGeneration){stopCues();processing=false;if(active)setTimeout(listen,350)}}}
+async function askVoice(message){if(!active||processing)return;const generation=callGeneration;processing=true;stopListen();startWaitingCue();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");try{const r=await fetch("/api/miyu/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory})});const d=await r.json();if(!active||generation!==callGeneration)return;if(!r.ok||!d.reply)throw Error(d.error||"AI unavailable");callHistory.push({role:"user",text:message},{role:"model",text:d.reply});callHistory=callHistory.slice(-12);stopCues();listen();await speakSelected(d.reply,generation)}catch(e){if(generation===callGeneration)status("മറുപടി ലഭിച്ചില്ല: "+e.message)}finally{if(generation===callGeneration){stopCues();processing=false;if(active)setTimeout(listen,350)}}}
 function setMicIcon(label){mic.innerHTML=label==="Mute"?"<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>":"<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 3 18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9V5a3 3 0 0 0-5.8-1.1M5 10a7 7 0 0 0 12 5.2M19 10a7 7 0 0 1-.5 2.6M12 17v5m-4 0h8\"/></svg>";if(label==="Start Voice")mic.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>";mic.setAttribute("aria-label",label);mic.title=label;mic.classList.toggle("is-muted",label==="Unmute")}
 function openPortrait() {
   view.classList.add("active");
@@ -198,7 +199,7 @@ function openPortrait() {
   status("സംസാരിക്കാൻ Start Voice അമർത്തൂ");
 }
 function startVoice() {
-  if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}voiceStarted=true;setMicIcon("Mute");recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=false;recognition.onresult=e=>{const t=Array.from(e.results).map(x=>x[0].transcript).join(" ").trim();if(t)askVoice(t)};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing&&!speaking)setTimeout(listen,650)};listen() }
+  if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}voiceStarted=true;setMicIcon("Mute");recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=true;recognition.onresult=e=>{const t=Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript).join(" ").trim();if(t){if(speaking)interruptMiyu();if(!processing)askVoice(t)}};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing)setTimeout(listen,650)};listen() }
 call.addEventListener("click",()=>{openPortrait();startVoice()});
 mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;setMicIcon(muted?"Unmute":"Mute");if(muted){stopCues();stopListen();status("Microphone muted")}else listen()});
 hangup.addEventListener("click",()=>{stopCues();active=false;stopSarvamAudio();callGeneration++;stopListen();finishSpeech?.();finishSpeech=null;window.speechSynthesis?.cancel();avatar?.stop();speaking=false;processing=false;view.classList.remove("active");recognition=null});
