@@ -2,19 +2,19 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#100d17"><title>Messages | Dream Games</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/messages.css"></head>
 <body>
 <main class="messages-shell">
-  <header class="messages-header"><div><a href="/home" class="messages-brand">Dream Games</a><h1>Messages</h1></div><a class="messages-avatar" href="/profile" aria-label="My profile">◎</a></header>
+  <header class="messages-header"><div><a href="/home" class="messages-brand">Dream Games</a><h1>Messages</h1></div><div class="messages-header-actions"><a class="messages-avatar" href="/profile" aria-label="My profile"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-8 8-8s8 3 8 8"/></svg></a></div></header>
   <div id="message-tabs" class="message-tabs" role="tablist" aria-label="Message types">
-    <button type="button" role="tab" aria-selected="true" aria-controls="groups" id="groups-tab">Groups</button>
-    <button type="button" role="tab" aria-selected="false" aria-controls="ai-call" id="ai-call-tab" tabindex="-1">AI Call</button>
-    <button type="button" role="tab" aria-selected="false" aria-controls="personal" id="personal-tab" tabindex="-1">Personal</button>
+    <button type="button" role="tab" aria-selected="true" aria-controls="groups" id="groups-tab"><span class="tab-icon" aria-hidden="true">♧</span>Groups</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="ai-call" id="ai-call-tab" tabindex="-1"><span class="tab-icon" aria-hidden="true">♬</span>AI Call</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="personal" id="personal-tab" tabindex="-1"><span class="tab-icon" aria-hidden="true">▤</span>Personal</button>
   </div>
-  <div id="lists" class="message-lists">
+  <div id="lists" class="message-lists"><button id="player-search-shortcut" type="button" class="player-search-shortcut" aria-label="Search players"><span aria-hidden="true">⌕</span><span>Search players...</span></button>
     <section id="groups" role="tabpanel" aria-labelledby="groups-tab">
       <a class="conversation public-room" href="/chat"><span class="conversation-icon">#</span><span><strong>Public Chat</strong><small>Open to everyone</small></span><span aria-hidden="true">›</span></a>
       <div id="invites"></div><div id="group-list"></div>
     </section>
     <section id="ai-call" role="tabpanel" aria-labelledby="ai-call-tab" hidden><a class="conversation" href="/miyu.html"><span class="conversation-icon">M</span><span><strong>Miyu</strong><small>AI Companion · Chat & Voice</small></span><span aria-hidden="true">›</span></a></section>
-    <section id="personal" role="tabpanel" aria-labelledby="personal-tab" hidden><button type="button" id="my-id" class="message-id" hidden>Copy my user ID</button><div id="personal-list"></div></section>
+    <section id="personal" role="tabpanel" aria-labelledby="personal-tab" hidden><button type="button" id="my-id" class="message-id" hidden><span class="id-avatar" aria-hidden="true">♧</span><span class="id-text"><strong>Copy my user ID</strong><small>Share your ID to add friends</small></span><span class="id-copy" aria-hidden="true">▢</span></button><div id="personal-list"></div><div id="personal-empty" class="messages-empty" hidden><div class="empty-graphic" aria-hidden="true">☏</div><strong>No conversations yet</strong><p>Use + to find a player and start a conversation.</p></div></section>
     <button type="button" id="moderation" hidden>Reported messages</button>
     <p id="list-status" role="status"></p>
     <a class="message-action" href="/login" id="sign-in" hidden>Sign in</a>
@@ -28,8 +28,8 @@
     <form id="composer" class="message-composer"><input id="body" maxlength="500" autocomplete="off" aria-label="Message" placeholder="Write a message" required><button class="message-action" type="submit">Send</button></form>
   </section>
 </main>
-<nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/messages" class="active" aria-current="page"><span aria-hidden="true">◌</span>Messages</a><a href="/leaderboard"><span aria-hidden="true">♛</span>Leaderboard</a><a href="/profile"><span aria-hidden="true">♙</span>Profile</a></nav>
+<nav class="bottom-nav" aria-label="Main navigation"><a href="/home"><span aria-hidden="true">⌂</span>Home</a><a href="/messages" class="active" aria-current="page"><span aria-hidden="true">▤</span>Messages</a><a href="/leaderboard"><span aria-hidden="true">♛</span>Leaderboard</a><a href="/profile"><span aria-hidden="true">♙</span>Profile</a></nav>
 <dialog id="actions" class="message-dialog"><header><h2 id="dialog-title"></h2><button type="button" id="close-dialog" aria-label="Close">×</button></header><div id="dialog-body"></div><p id="dialog-status" role="status"></p></dialog>
-<script type="module" src="/messages-ui.js?v=display-name-1"></script>
+<script type="module" src="/messages-ui.js?v=premium-messages-1"></script>
 <script src="/presence.js" defer></script>
 </body></html>
