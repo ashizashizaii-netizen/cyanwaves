@@ -30,11 +30,14 @@ export async function miyuTts(request,env){
  let data;try{data=await request.json()}catch{return json({error:"Invalid JSON"},400)}
  const text=typeof data?.text==="string"?data.text.trim():"";
  if(!text||text.length>700)return json({error:"Text must be 1–700 characters"},400);
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+ const speaker=typeof data?.speaker==="string"?data.speaker.toLowerCase():"shreya";
+  const allowedSpeakers=new Set(["ritu","priya","neha","pooja","simran","kavya","ishita","shreya","roopa","tanya","shruti","suhani","kavitha","rupali"]);
+  if(!allowedSpeakers.has(speaker))return json({error:"Unsupported voice"},400);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
   const res=await fetch("https://api.sarvam.ai/text-to-speech",{
    method:"POST",headers:{"Content-Type":"application/json","api-subscription-key":env.SARVAM_API_KEY},
-   body:JSON.stringify({text,language_code:"ml-IN",model:"bulbul:v3",speaker:"shreya",output_audio_codec:"wav"}),signal:controller.signal
+   body:JSON.stringify({text,language_code:"ml-IN",model:"bulbul:v3",speaker,output_audio_codec:"wav"}),signal:controller.signal
   });
   if(!res.ok){console.error("Sarvam TTS status",res.status);return json({error:res.status===429?"Sarvam rate limit or credits reached":"Sarvam voice unavailable"},502)}
   const body=await res.json();const audio=body?.audios?.[0];
