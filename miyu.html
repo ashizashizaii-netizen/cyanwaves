@@ -102,7 +102,12 @@ voicePanel.querySelector(".voice-apply").addEventListener("click",()=>{selectVoi
 voicePanel.querySelector(".voice-test").addEventListener("click",()=>void previewChosenVoice(selectedVoice));
 voicePanel.querySelector(".voice-next").addEventListener("click",()=>{selectVoice(selectedVoice,true);stopPreview();voicePanel.hidden=true;if(active&&!muted&&!processing&&voiceStarted)setTimeout(listen,350);voiceOpen.focus()});
 let currentAudio=null, audioObjectUrl=null;
-function stopSarvamAudio(){if(currentAudio){currentAudio.pause();currentAudio.src="";currentAudio=null}if(audioObjectUrl){URL.revokeObjectURL(audioObjectUrl);audioObjectUrl=null}}
+let resolveAudioStop=null;
+function stopSarvamAudio(){
+ if(currentAudio){currentAudio.pause();currentAudio.removeAttribute("src");currentAudio.load();currentAudio=null}
+ if(audioObjectUrl){URL.revokeObjectURL(audioObjectUrl);audioObjectUrl=null}
+ if(resolveAudioStop){const done=resolveAudioStop;resolveAudioStop=null;done()}
+}
 async function sarvamSpeak(t,generation){
  const response=await fetch("/api/miyu/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t,speaker:voiceSelect.value})});
  if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||"Sarvam voice unavailable")}
@@ -112,7 +117,10 @@ async function sarvamSpeak(t,generation){
  const audio=new Audio(audioObjectUrl);currentAudio=audio;
  speaking=true;let run=null;
  await new Promise((resolve,reject)=>{
-  audio.onended=resolve;audio.onerror=()=>reject(Error("Audio playback failed"));
+  let settled=false;
+  const finish=()=>{if(settled)return;settled=true;if(resolveAudioStop===finish)resolveAudioStop=null;resolve()};
+  resolveAudioStop=finish;
+  audio.onended=finish;audio.onerror=()=>{if(settled)return;settled=true;if(resolveAudioStop===finish)resolveAudioStop=null;reject(Error("Audio playback failed"))};
   audio.play().then(()=>{if(generation===callGeneration){run=avatar?.begin(t);status("Miyu സംസാരിക്കുന്നു…")}}).catch(reject);
  }).finally(()=>{avatar?.end(run);if(currentAudio===audio)stopSarvamAudio();speaking=false});
 }
@@ -180,9 +188,20 @@ function startWaitingCue(){
  },2600);
 }
 function status(t){statusEl.textContent=t}
-function listen(){if(!active||muted||processing||!recognition||!voiceStarted||!voicePanel.hidden)return;try{recognition.start();if(!speaking)status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ")}catch(e){}}
-function stopListen(){try{recognition?.stop()}catch(e){}}
-function interruptMiyu(){if(!speaking)return;stopSarvamAudio();window.speechSynthesis?.cancel();finishSpeech?.();finishSpeech=null;avatar?.stop();speaking=false;status("നിങ്ങളുടെ ശബ്ദം കേൾക്കുന്നു…")}
+let recognitionRunning=false,recognitionRestart=null,voiceRequest=null;
+function listen(){
+ if(!active||muted||!recognition||!voiceStarted||!voicePanel.hidden||recognitionRunning)return;
+ clearTimeout(recognitionRestart);
+ try{recognition.start();recognitionRunning=true;if(!processing&&!speaking)status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ")}catch(e){}
+}
+function stopListen(){clearTimeout(recognitionRestart);try{recognition?.abort()}catch(e){}recognitionRunning=false}
+function cancelVoiceReply(){
+ callGeneration++;
+ voiceRequest?.abort();voiceRequest=null;
+ stopCues();stopSarvamAudio();window.speechSynthesis?.cancel();
+ finishSpeech?.();finishSpeech=null;avatar?.stop();speaking=false;processing=false;
+}
+function interruptMiyu(){if(!speaking&&!processing)return;cancelVoiceReply();status("നിങ്ങളുടെ ശബ്ദം കേൾക്കുന്നു…")}
 function say(t) {
   return new Promise(resolve=>{
     if(!active || !window.speechSynthesis){resolve();return}
@@ -214,7 +233,70 @@ async function speakSelected(text,generation){
  if(voiceSelect.value!=="browser")await sarvamSpeak(text,generation);
  else await say(text);
 }
-async function askVoice(message){if(!active||processing)return;const generation=callGeneration;processing=true;stopListen();startWaitingCue();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");try{const r=await fetch("/api/miyu/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory})});const d=await r.json();if(!active||generation!==callGeneration)return;if(!r.ok||!d.reply)throw Error(d.error||"AI unavailable");callHistory.push({role:"user",text:message},{role:"model",text:d.reply});callHistory=callHistory.slice(-12);stopCues();listen();await speakSelected(d.reply,generation)}catch(e){if(generation===callGeneration)status("മറുപടി ലഭിച്ചില്ല: "+e.message)}finally{if(generation===callGeneration){stopCues();processing=false;if(active)setTimeout(listen,350)}}}
+// Gemini streams text; completed sentences are sent to the existing Sarvam voice.
+async function askVoice(message){
+ if(!active||muted)return;
+ if(processing||speaking)cancelVoiceReply();
+ const generation=++callGeneration;
+ const controller=new AbortController();voiceRequest=controller;
+ processing=true;startWaitingCue();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");
+ let reply="",pending="",speechQueue=Promise.resolve(),spoken=false;
+ const valid=()=>active&&!muted&&generation===callGeneration&&!controller.signal.aborted;
+ function speakChunk(chunk){
+  const phrase=chunk.trim();if(!phrase||!valid())return;
+  speechQueue=speechQueue.then(async()=>{
+   if(!valid())return;
+   stopCues();spoken=true;
+   await speakSelected(phrase,generation);
+  });
+ }
+ function flushSentences(final=false){
+  // Keep phrases natural, but avoid waiting for a whole long AI answer.
+  let split;
+  while((split=pending.search(/[.!?।\n]/))>=0){
+   const piece=pending.slice(0,split+1);pending=pending.slice(split+1);speakChunk(piece);
+  }
+  if(pending.length>140){const cut=pending.lastIndexOf(" ",120);if(cut>45){speakChunk(pending.slice(0,cut));pending=pending.slice(cut+1)}}
+  if(final&&pending.trim()){speakChunk(pending);pending=""}
+ }
+ try{
+  const r=await fetch("/api/miyu/chat?stream=1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory}),signal:controller.signal});
+  if(!r.ok||!r.body)throw Error("Gemini streaming unavailable");
+  const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
+  const parseEvent=event=>{
+   const data=event.split("\n").filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trim()).join("\n");
+   if(!data||data==="[DONE]")return;
+   let item;try{item=JSON.parse(data)}catch{return}
+   const fragment=(item.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("");
+   if(fragment){reply+=fragment;pending+=fragment;flushSentences()}
+  };
+  while(valid()){
+   const {done,value}=await reader.read();if(done)break;
+   buffer+=decoder.decode(value,{stream:true});
+   let boundary;
+   while((boundary=buffer.search(/\r?\n\r?\n/))>=0){
+    const segment=buffer.slice(0,boundary),match=buffer.slice(boundary).match(/^\r?\n\r?\n/);
+    buffer=buffer.slice(boundary+match[0].length);parseEvent(segment);
+   }
+  }
+  if(buffer.trim())parseEvent(buffer);
+  if(!valid())return;
+  flushSentences(true);
+  await speechQueue;
+  if(!valid())return;
+  if(!reply.trim())throw Error("Gemini returned no reply");
+  callHistory.push({role:"user",text:message},{role:"model",text:reply.trim()});
+  callHistory=callHistory.slice(-12);
+ }catch(e){
+  if(valid())status("മറുപടി ലഭിച്ചില്ല: "+e.message);
+ }finally{
+  if(generation===callGeneration){
+   stopCues();processing=false;voiceRequest=null;
+   if(active&&!muted&&!speaking)status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ");
+   listen();
+  }
+ }
+}
 function setMicIcon(label){mic.innerHTML=label==="Mute"?"<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>":"<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 3 18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9V5a3 3 0 0 0-5.8-1.1M5 10a7 7 0 0 0 12 5.2M19 10a7 7 0 0 1-.5 2.6M12 17v5m-4 0h8\"/></svg>";if(label==="Start Voice")mic.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>";mic.setAttribute("aria-label",label);mic.title=label;mic.classList.toggle("is-muted",label==="Unmute")}
 function openPortrait() {
   view.classList.add("active");
@@ -228,11 +310,28 @@ function openPortrait() {
   setMicIcon("Start Voice");
   status("സംസാരിക്കാൻ Start Voice അമർത്തൂ");
 }
-function startVoice() {
-  if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}voiceStarted=true;setMicIcon("Mute");recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=true;recognition.onresult=e=>{const t=Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript).join(" ").trim();if(t){if(speaking)interruptMiyu();if(!processing)askVoice(t)}};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing)setTimeout(listen,650)};listen() }
+function startVoice(){
+ if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}
+ if(recognition)stopListen();
+ voiceStarted=true;muted=false;setMicIcon("Mute");
+ recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=true;
+ recognition.onresult=e=>{
+  if(!active||muted||!voicePanel.hidden)return;
+  const phrase=Array.from(e.results).slice(e.resultIndex).filter(x=>x.isFinal).map(x=>x[0].transcript).join(" ").trim();
+  if(!phrase)return;
+  // Interruption: user speech takes priority over any pending/generated reply.
+  if(processing||speaking)cancelVoiceReply();
+  void askVoice(phrase);
+ };
+ recognition.onerror=e=>{
+  if(active&&!muted)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error);
+ };
+ recognition.onend=()=>{recognitionRunning=false;if(active&&!muted&&voiceStarted&&voicePanel.hidden){clearTimeout(recognitionRestart);recognitionRestart=setTimeout(listen,350)}};
+ listen();
+}
 call.addEventListener("click",()=>{openPortrait();startVoice()});
-mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;setMicIcon(muted?"Unmute":"Mute");if(muted){stopCues();stopListen();status("Microphone muted")}else listen()});
-hangup.addEventListener("click",()=>{stopPreview();stopCues();active=false;stopSarvamAudio();callGeneration++;stopListen();finishSpeech?.();finishSpeech=null;window.speechSynthesis?.cancel();avatar?.stop();speaking=false;processing=false;view.classList.remove("active");recognition=null});
+mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;setMicIcon(muted?"Unmute":"Mute");if(muted){cancelVoiceReply();stopListen();status("Microphone muted")}else listen()});
+hangup.addEventListener("click",()=>{stopPreview();cancelVoiceReply();active=false;stopListen();voiceStarted=false;view.classList.remove("active");recognition=null});
 openPortrait();
 </script></body></html>
 
