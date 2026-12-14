@@ -106,7 +106,7 @@ export function createMiyuAvatar(frame) {
     const rim = new B.DirectionalLight("Rim",new B.Vector3(-.45,-.36,.8),world);
     rim.intensity = 1.1;
     rim.diffuse = new B.Color3(.67,.39,1);
-    await B.ImportMeshAsync("/assets/miyu-posed.glb?v=2", world, {pluginExtension:".glb"});
+    await B.ImportMeshAsync("/assets/miyu-posed.glb?v=3", world, {pluginExtension:".glb"});
     if (!active || world.isDisposed) { engine?.dispose(); engine = null; return; }
     const targets = new Map();
     for (const mesh of world.meshes) {

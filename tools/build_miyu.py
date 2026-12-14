@@ -112,7 +112,7 @@ def radial(name,rings,mat,parent,n=64,front_power=1):
     mod.render_levels=2
     return ob
 
-radial("Face",[(.018,.01,.08,.02),(.045,.13,.245,.11),(.13,.28,.34,.225),(.255,.394,.385,.30),
+face=radial("Face",[(.018,.01,.08,.02),(.045,.115,.245,.11),(.13,.246,.347,.225),(.255,.365,.385,.30),
     (.40,.447,.388,.395),(.54,.447,.366,.411),(.67,.425,.342,.41),(.78,.365,.30,.36),(.88,.255,.22,.28),(.93,.02,.02,.02)],skin,head,40,.67)
 ell("Neck",(.09,.022,1.15),(.177,.166,.31),skin,torso,32,20,.25)
 ell("Shoulders",(-.06,.07,.94),(.701,.278,.237),skin,torso,40,24,.14)
@@ -137,24 +137,45 @@ def bow(x,y,z,scale,parent):
 bow(.04,-.319,.67,1.15,torso)
 tube("Pendant chain",[(-.25,-.196,1.022),(-.14,-.244,.924),(0,-.268,.875),(.14,-.244,.924),(.25,-.196,1.022)],.005,.005,gold,torso,25,6,False)
 ell("Amethyst pendant",(0,-.276,.873),(.024,.011,.029),shell,torso,16,12)
-ell("Nose",(0,-.382,.349),(.043,.043,.071),skin,head,24,16)
-ell("Nose tip",(0,-.405,.325),(.043,.027,.026),skin,head)
+# Sculpt the bridge and tip into the facial surface.
+bpy.context.view_layer.objects.active=face
+bpy.ops.object.modifier_apply(modifier=face.modifiers[0].name)
+for vertex in face.data.vertices:
+    x,y,z=vertex.co
+    if y<-.25:
+        bridge=.028*math.exp(-(x/.049)**2-((z-.408)/.125)**2)
+        tip=.061*math.exp(-(x/.042)**2-((z-.332)/.034)**2)
+        alae=.014*math.exp(-((abs(x)-.032)/.021)**2-((z-.314)/.022)**2)
+        vertex.co.y-=bridge+tip+alae
+
 
 def eye(side):
     x=side*.188
     z=.471
-    fig=pivot("Gaze_L" if side<0 else "Gaze_R",(x,-.405,z),head)
-    ell("Eye white",(x,-.361,z),(.154,.066,.069),white,head,32,18,.12*-side)
-    ell("Iris rim",(0,0,0),(.079,.021,.077),iris,fig,28,18)
-    ell("Iris inner",(0,-.013,-.005),(.069,.013,.071),irisLight,fig)
-    ell("Pupil",(0,-.025,.002),(.035,.007,.048),dark,fig)
+    fig=pivot("Gaze_L" if side<0 else "Gaze_R",(x,-.421,z+.008),head)
+    # Asymmetric upper and lower rims give the exposed sclera an almond outline.
+    verts=[(x,-.427,z)]
+    for row in range(1,9):
+        r=row/8
+        for i in range(48):
+            a=2*pi*i/48
+            u=cos(a)*r
+            arc=sin(a)*r
+            verts.append((x+.147*u,-.423+.050*r*r,z+side*.024*u+arc*(.063 if arc>0 else .048)))
+    polygons=[(0,1+i,1+(i+1)%48) for i in range(48)]
+    polygons.extend((1+j*48+i,1+(j+1)*48+i,1+(j+1)*48+(i+1)%48,1+j*48+(i+1)%48)
+                    for j in range(7) for i in range(48))
+    mesh("Almond sclera",verts,polygons,white,head)
+    ell("Iris rim",(0,0,0),(.062,.014,.052),iris,fig,28,18)
+    ell("Iris inner",(0,-.009,-.005),(.055,.01,.048),irisLight,fig)
+    ell("Pupil",(0,-.017,.002),(.025,.006,.034),dark,fig)
     for dx,dz,sz in ((-.024,.029,.015),(.028,-.022,.007)):
-        ell("Eye highlight",(dx,-.034,dz),(sz,.005,sz),spark,fig,12,8)
+        ell("Eye highlight",(dx,-.024,dz),(sz,.005,sz),spark,fig,12,8)
     def boundary(a):
-        return x+.151*cos(a),-.386-.015*sin(a)**2,z+.077*sin(a)+side*.018*cos(a)
+        return x+.147*cos(a),-.381-.013*sin(a)**2,z+( .063 if sin(a)>0 else .048)*sin(a)+side*.024*cos(a)
     for top in (True,False):
         points=[boundary((0 if top else pi)+k*pi/12) for k in range(13)]
-        tube("Upper lash" if top else "Lower lash",points,.013 if top else .005,.01 if top else .005,dark if top else skinShade,head,22,7,False)
+        tube("Upper lash" if top else "Lower lash",points,.009 if top else .0038,.009 if top else .004,dark if top else skinShade,head,22,7,False)
     u=x+side*.14
     for i in range(3):
         tube("Outer lash",[(u-side*i*.019,-.397,z+.029+i*.009),(u+side*(.033-i*.014),-.391,z+.057+i*.008)],.006,.006,dark,head,6,5)
@@ -166,7 +187,7 @@ def eye(side):
         for k in range(count+1):
             u=k/count*2-1
             s=math.sqrt(max(0,1-u*u))
-            v.append((x+u*.163,-.462+.046*u*u,z+side*.018*u+(.084*s+.015)+row*.01))
+            v.append((x+u*.163,-.462+.046*u*u,z+side*.018*u+(.068*s+.009)+row*.01))
     faces=[(j*(count+1)+k,j*(count+1)+k+1,(j+1)*(count+1)+k+1,(j+1)*(count+1)+k) for j in range(4) for k in range(count)]
     lid=mesh("Lid_L" if side<0 else "Lid_R",v,faces,skin,head)
     lid.shape_key_add(name="Basis")
@@ -175,13 +196,13 @@ def eye(side):
         u=(i%(count+1))/count*2-1
         s=math.sqrt(max(0,1-u*u))
         row=i//(count+1)
-        blink.data[i].co.z=z+side*.018*u+(-.078+row*.045)*s+.006
+        blink.data[i].co.z=z+side*.018*u+(-.059+row*.038)*s+.006
 for side in (-1,1):eye(side)
 
 jaw=pivot("Jaw",(0,-.387,.221),head)
 shapes={"A":(.119,.043),"I":(.128,.022),"U":(.062,.027),"E":(.121,.03),"O":(.079,.044),"Closed":(.102,.002),"FV":(.109,.013),"Smile":(.122,.012)}
 def contour(a,w,h):
-    return (w*cos(a),-.015+.044*cos(a)**2,h*sin(a)+.011*cos(a)**2)
+    return (w*cos(a),-.015+.044*cos(a)**2,h*sin(a)+.012*cos(a)**2+.010*cos(a))
 def morph(name,mat,strip=False):
     verts=[]
     for row in range(2 if strip else 1):
@@ -209,22 +230,22 @@ for side in (-1,1):
         f=i/7
         tube("Long wave",[(side*(.04-.17*f),.065+.18*f,.10-.11*f),(side*(.10+.06*f),.022+.16*f,-.16),
             (side*(.05+.10*f),-.05+.2*f,-.43),(side*(.19+.09*f),-.16+.22*f,-.69),
-            (side*(.17+.18*f),-.19+.25*f,-.98),(side*(.05+.24*f),-.22+.30*f,-1.11)],.102-.041*f,.067,hair[i%len(hair)],hairPivot,33,10)
+            (side*(.17+.18*f),-.19+.25*f,-.98),(side*(.05+.24*f),-.22+.30*f,-1.11)],.102-.041*f,.067,hair[[0,1,0,2,0,1,0,2][i]],hairPivot,33,10)
     for i in range(4):
         f=i/3
         tube("Temple lock",[(side*(.26+.07*f),-.20,.84-.025*f),(side*(.416+.04*f),-.304,.66),(side*(.469+.022*f),-.29,.42),
-            (side*(.465+.05*f),-.331,.24),(side*(.329+.06*f),-.413,.17-.14*f)],.066-.018*f,.044,hair[i],head,28,10)
+            (side*(.465+.05*f),-.331,.24),(side*(.329+.06*f),-.413,.17-.14*f)],.052-.018*f,.035,hair[i],head,28,10)
 
 for side in (-1,1):
     follow=bpy.data.objects["Hair_L" if side<0 else "Hair_R"]
-    for i in range(5):
-        f=i/4
+    for i in range(11):
+        f=i/10
         tube("Fine loose strands",[(side*(.022+.023*f),-.10,.002),
             (side*(.082+.038*f),-.095,-.23),(side*(.086+.062*f),-.119,-.43),
             (side*(.226+.06*f),-.20,-.69),(side*(.222+.10*f),-.22,-.91),
-            (side*(.14+.12*f),-.28,-1.14)],.012+.003*f,.009,hair[(i+1)%3],follow,28,6)
+            (side*(.14+.12*f),-.28,-1.14)],.0034+.003*f,.0035,hair[(i+1)%3],follow,28,6)
 for i,(end,z) in enumerate([(-.46,.54),(-.35,.58),(-.24,.62),(-.14,.605),(-.045,.567),(.055,.621),(.25,.65),(.42,.56)]):
-    tube("Swept fringe",[(.095+.018*i,-.266,.947),(end*.46,-.385,.822),(end*.81,-.404,.708),(end,-.418,z)],.071 if i<5 else .067,.025,hair[(i+1)%4],head,28,10)
+    tube("Swept fringe",[(.095+.018*i,-.266,.947),(end*.46,-.385,.822),(end*.81,-.404,.708),(end,-.418,z)],.060 if i<5 else .058,.020,hair[(i+1)%4],head,28,10)
 for s in (-1,1):
     tube("Headband",[(0,.088,1.017),(s*.31,.057,.962),(s*.46,.025,.82),(s*.52,.006,.57)],.044,.057,shell,head,27,10,False)
     ell("Earpad",(s*.476,.008,.449),(.081,.139,.174),padding,head)
@@ -232,6 +253,15 @@ for s in (-1,1):
     mesh("Cat ear",[(s*.23,.025,.94),(s*.44,.032,.85),(s*.404,.036,1.148),(s*.23,.119,.94),(s*.44,.108,.85),(s*.404,.060,1.12)],
         [(0,2,1),(3,4,5),(0,1,4,3),(0,3,5,2),(1,2,5,4)],shell,head)
     mesh("Cat ear insert",[(s*.272,.019,.953),(s*.411,.026,.986),(s*.397,.03,1.109)],[(0,2,1)],petal,head)
+glow=material("Headset cat emblem",(.77,.46,1),.39)
+emitter=glow.node_tree.nodes.get("Principled BSDF")
+emitter.inputs["Emission"].default_value=(.8,.42,1,1)
+emitter.inputs["Emission Strength"].default_value=2
+outline=[(-.035,-.014),(-.040,.023),(-.027,.051),(-.011,.036),(.014,.037),(.031,.054),
+         (.041,.023),(.041,-.013),(.019,-.033),(-.010,-.035),(-.035,-.014)]
+tube("Illuminated cat outline",[(-.519+x,-.133,.453+z) for x,z in outline],.0034,.0034,glow,head,32,6,False)
+for x in (-.531,-.505):
+    ell("Cat emblem eye",(x,-.137,.45),(.004,.002,.004),glow,head,10,6)
 bow(-.452,-.123,.755,.85,head)
 for k in range(5):
     a=k*2*pi/5
@@ -253,16 +283,20 @@ for i in range(4):
     z=1.405+i*.013
     tube("Curled finger",[(x+.015,-.415,z-.094),(x+.039,-.435,z+.022),(x+.017,-.467,z+.048),(x-.012,-.481,z+.024),(x-.025,-.476,z-.027)],.026-i*.002,.022,skin,torso,22,10,False)
 tube("Thumb",[(.456,-.466,1.236),(.407,-.481,1.293),(.407,-.474,1.352)],.035,.029,skin,torso,15,10,False)
-for side in (-1,1):
-    for i in range(4):
-        k=i/4
-        tube("Sleeve fold",[(side*(.36+.13*k),-.421,.20+.10*i),(side*(.48+.15*k),-.482,.24+.10*i),
-             (side*(.67+.04*k),-.422,.29+.10*i)],.008,.007,knit,torso,17,8)
+# Fine parallel ribs on the visible knit are recessed into the cloth surface.
+for i in range(37):
+    xf=i/36*2-1
+    x=xf*.48
+    for j in range(3):
+        z=.45+j*.066
+        y=-.331+.119*xf*xf
+        tube("Knitted wale",[(x,y+.013,z),(x+.002,y,z+.027),(x+.004,y+.006,z+.054)],
+             .0021,.0017,rib,torso,6,5,False)
 # Low-poly room geometry sits behind the animated portrait.
 room=pivot("Room",(0,1.02,0),root)
-wall=material("Plum wall",(.125,.043,.176),.93)
+wall=material("Plum wall",(.070,.023,.106),.93)
 frameMat=material("Window trim",(.25,.135,.33),.77)
-pane=material("Twilight glass",(.044,.055,.16),.4)
+pane=material("Twilight glass",(.024,.027,.081),.4)
 wood=material("Shelf",(.25,.132,.28),.7)
 leaf=material("Pothos",(.136,.218,.058),.74)
 neon=material("Miyu neon",(.78,.15,.63))
@@ -278,7 +312,7 @@ def block(name,where,scale,mat,parent):
     ob.scale=scale
     ob.data.materials.append(mat)
     return ob
-block("Wall",(0,.19,1.52),(2.7,.04,1.55),wall,room)
+block("Wall",(0,.19,1.42),(2.7,.04,1.70),wall,room)
 block("Window",(.86,.10,1.70),(.63,.035,.67),pane,room)
 for x in (.25,.86,1.48):block("Window mullion",(x,.02,1.70),(.025,.056,.67),frameMat,room)
 for z in (1.04,1.48,1.94,2.37):block("Window rail",(.86,.02,z),(.65,.055,.025),frameMat,room)
@@ -293,15 +327,26 @@ ell("Plush muzzle",(-.93,-.232,1.052),(.056,.018,.038),rib,room,16,10)
 for i in range(11):
     x=-1.15+.024*i+.096*sin(i*1.41)
     z=2.47-.086*i
-    ell("Trailing leaf",(x-.12,.072,z+.12),(.060,.028,.12),leaf,room,15,9,.4*sin(i*2.1))
+    ell("Trailing leaf",(x-.22,.072,z+.22),(.060,.028,.12),leaf,room,15,9,.4*sin(i*2.1))
+planter=material("Ceramic planter",(.21,.119,.205),.67)
+ell("Sill planter",(1.18,-.095,1.145),(.114,.095,.145),planter,room,22,14)
+for i in range(8):
+    a=i*2.399
+    ell("Sill plant leaf",(1.18+.133*sin(a),-.09+.056*cos(a),1.34+.045*i),
+        (.067,.026,.105),leaf,room,14,8,a)
+warm=material("Amber sill light",(.65,.274,.127))
+lamp=warm.node_tree.nodes.get("Principled BSDF")
+lamp.inputs["Emission"].default_value=(.89,.36,.17,1)
+lamp.inputs["Emission Strength"].default_value=1.8
+ell("Warm window light",(.94,-.15,1.092),(.036,.033,.045),warm,room,16,10)
 label=bpy.data.curves.new("Miyu sign","FONT")
-label.body="Miyu ♡"
+label.body="Miyu ♡\n  AI"
 label.size=.19
 label.extrude=.001
 sign=bpy.data.objects.new("Miyu sign",label)
 bpy.context.collection.objects.link(sign)
 sign.parent=room
-sign.location=(-1.20,.087,1.66)
+sign.location=(-1.13,.087,1.71)
 sign.rotation_euler.x=pi/2
 label.materials.append(neon)
 
@@ -342,9 +387,9 @@ def light(name,loc,power,color,radius):
     scene.collection.objects.link(o)
     o.location=loc
     o.rotation_euler=(Vector((0,0,1.3))-o.location).to_track_quat('-Z','Y').to_euler()
-light("Softbox",(-3,-4,5),500,(1,.86,.88),4)
+light("Softbox",(-3,-4,5),460,(1,.76,.82),4)
 light("Lavender fill",(3,-3,2.3),230,(.74,.68,1),3)
-light("Hair rim",(1,2,4),470,(.87,.47,1),2.5)
+light("Hair rim",(1,2,4),565,(.94,.45,1),2.5)
 cam=bpy.data.cameras.new("Portrait")
 camera=bpy.data.objects.new("Portrait",cam)
 scene.collection.objects.link(camera)
