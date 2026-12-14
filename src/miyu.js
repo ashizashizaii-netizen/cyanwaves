@@ -10,7 +10,7 @@ export async function miyuChat(request,env){
  const contents=[...history.map(x=>({role:x.role,parts:[{text:x.text}]})),{role:"user",parts:[{text:message}]}];
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),25000);
  try{
-  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:"You are Miyu, a friendly fictional AI companion in Dream Games. Speak naturally in Malayalam by default, following the user's language. Be clear, warm, concise, and honest that you are an AI. Do not pretend to be human."}]},contents,generationConfig:{maxOutputTokens:700}}),signal:controller.signal});
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:"You are Miyu, a friendly fictional AI companion in Dream Games. Speak naturally in Malayalam by default, following the user's language. Be clear, warm, concise, and honest that you are an AI. Do not pretend to be human."}]},contents,generationConfig:{maxOutputTokens:700}}),signal:controller.signal});
   if(!response.ok){
    let details={};
    try{const body=await response.json();details={status:body?.error?.status,reason:body?.error?.details?.[0]?.reason,message:body?.error?.message}}catch{}
