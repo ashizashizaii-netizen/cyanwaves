@@ -72,14 +72,14 @@ const previewButton=view.querySelector(".voice-preview"),voicePanel=view.querySe
 const VOICE_STORAGE_KEY="miyu-selected-voice";let selectedVoice="pooja";const voiceSelect={get value(){return selectedVoice}};
 const voiceCards=[...voicePanel.querySelectorAll(".voice-card")];
 function selectVoice(name){if(!voiceCards.some(card=>card.dataset.voice===name))return;selectedVoice=name;try{localStorage.setItem(VOICE_STORAGE_KEY,name)}catch(e){};voiceCards.forEach(card=>{const chosen=card.dataset.voice===name;card.classList.toggle("selected",chosen);card.setAttribute("aria-pressed",String(chosen))});view.querySelector(".selected-voice-name").textContent=name==="browser"?"Browser Voice":name[0].toUpperCase()+name.slice(1)}
-voiceOpen.addEventListener("click",()=>{voicePanel.hidden=false;voiceSearch.value="";voiceCards.forEach(c=>c.hidden=false);voiceSearch.focus()});
-voicePanel.querySelector(".voice-close").addEventListener("click",()=>{voicePanel.hidden=true;voiceOpen.focus()});
+voiceOpen.addEventListener("click",()=>{stopListen();voicePanel.hidden=false;voiceSearch.value="";voiceCards.forEach(c=>c.hidden=false);voiceSearch.focus()});
+voicePanel.querySelector(".voice-close").addEventListener("click",()=>{voicePanel.hidden=true;if(active&&!muted&&!processing&&!speaking&&voiceStarted)setTimeout(listen,350);voiceOpen.focus()});
 voicePanel.addEventListener("click",e=>{if(e.target===voicePanel)voicePanel.hidden=true});
 voicePanel.addEventListener("keydown",e=>{if(e.key==="Escape"){voicePanel.hidden=true;voiceOpen.focus()}});
 voiceSearch.addEventListener("input",()=>{const q=voiceSearch.value.trim().toLowerCase();voiceCards.forEach(c=>{c.hidden=!c.textContent.toLowerCase().includes(q)})});
 try{const savedVoice=localStorage.getItem(VOICE_STORAGE_KEY);if(savedVoice&&voiceCards.some(c=>c.dataset.voice===savedVoice))selectVoice(savedVoice)}catch(e){};
- voiceCards.forEach(c=>c.addEventListener("click",()=>{if(selectedVoice!==c.dataset.voice){}selectVoice(c.dataset.voice)}));
-voicePanel.querySelector(".voice-apply").addEventListener("click",()=>{voicePanel.hidden=true;voiceOpen.focus()});
+ voiceCards.forEach(c=>c.addEventListener("click",()=>{selectVoice(c.dataset.voice);voicePanel.querySelector(".voice-apply").disabled=false;}));
+voicePanel.querySelector(".voice-apply").addEventListener("click",()=>{selectVoice(selectedVoice);voicePanel.hidden=true;status("Voice: "+(selectedVoice==="browser"?"Browser":selectedVoice)+" · തിരഞ്ഞെടുത്തു");if(active&&!muted&&!processing&&!speaking&&voiceStarted)setTimeout(listen,350);voiceOpen.focus()});
 voicePanel.querySelector(".voice-test").addEventListener("click",()=>previewButton.click());
 let currentAudio=null, audioObjectUrl=null;
 function stopSarvamAudio(){if(currentAudio){currentAudio.pause();currentAudio.src="";currentAudio=null}if(audioObjectUrl){URL.revokeObjectURL(audioObjectUrl);audioObjectUrl=null}}
