@@ -105,6 +105,44 @@ previewButton.addEventListener("click",async()=>{
  finally{previewButton.disabled=false}
 });
 let callGeneration=0, finishSpeech, voiceStarted=false;
+// Gentle synthesized call cues; no external sound files or API calls.
+let cueContext=null,cueTimer=null,cueDelay=null,cueMode="";
+function cueTone(frequency,delay=0,duration=.09,volume=.012){
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  cueContext ||= new AudioCtx();
+  if(cueContext.state==="suspended")cueContext.resume().catch(()=>{});
+  const now=cueContext.currentTime+delay;
+  const oscillator=cueContext.createOscillator(),gain=cueContext.createGain();
+  oscillator.type="sine";oscillator.frequency.setValueAtTime(frequency,now);
+  gain.gain.setValueAtTime(.0001,now);
+  gain.gain.exponentialRampToValueAtTime(volume,now+.018);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+  oscillator.connect(gain);gain.connect(cueContext.destination);
+  oscillator.start(now);oscillator.stop(now+duration+.025);
+ }catch(e){}
+}
+function stopCues(){
+ clearInterval(cueTimer);clearTimeout(cueDelay);
+ cueTimer=null;cueDelay=null;cueMode="";
+}
+function joinCue(){
+ stopCues();cueTone(660,0,.13,.018);cueTone(880,.16,.2,.016);
+}
+function startWaitingCue(){
+ stopCues();if(!active||muted)return;
+ cueMode="waiting";
+ const tick=()=>{if(!active||!processing||speaking||cueMode!=="waiting")return;cueTone(740,0,.045,.006);cueTone(900,.16,.04,.004)};
+ tick();cueTimer=setInterval(tick,2300);
+ // After a short wait, switch to a slower, softer thinking cue.
+ cueDelay=setTimeout(()=>{if(!active||!processing||speaking)return;
+  stopCues();cueMode="thinking";
+  const thinking=()=>{if(!active||!processing||speaking||cueMode!=="thinking")return;
+   cueTone(480,0,.08,.006);cueTone(570,.22,.08,.006);cueTone(480,.44,.08,.005)};
+  thinking();cueTimer=setInterval(thinking,3900);
+ },2600);
+}
 function status(t){statusEl.textContent=t}
 function listen(){if(!active||muted||processing||speaking||!recognition)return;try{recognition.start();status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ") }catch(e){}}
 function stopListen(){try{recognition?.stop()}catch(e){}}
@@ -139,12 +177,13 @@ async function speakSelected(text,generation){
  if(voiceSelect.value!=="browser")await sarvamSpeak(text,generation);
  else await say(text);
 }
-async function askVoice(message){if(!active||processing)return;const generation=callGeneration;processing=true;stopListen();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");try{const r=await fetch("/api/miyu/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory})});const d=await r.json();if(!active||generation!==callGeneration)return;if(!r.ok||!d.reply)throw Error(d.error||"AI unavailable");callHistory.push({role:"user",text:message},{role:"model",text:d.reply});callHistory=callHistory.slice(-12);await speakSelected(d.reply,generation)}catch(e){if(generation===callGeneration)status("മറുപടി ലഭിച്ചില്ല: "+e.message)}finally{if(generation===callGeneration){processing=false;if(active)setTimeout(listen,350)}}}
+async function askVoice(message){if(!active||processing)return;const generation=callGeneration;processing=true;stopListen();startWaitingCue();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");try{const r=await fetch("/api/miyu/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory})});const d=await r.json();if(!active||generation!==callGeneration)return;if(!r.ok||!d.reply)throw Error(d.error||"AI unavailable");callHistory.push({role:"user",text:message},{role:"model",text:d.reply});callHistory=callHistory.slice(-12);stopCues();await speakSelected(d.reply,generation)}catch(e){if(generation===callGeneration)status("മറുപടി ലഭിച്ചില്ല: "+e.message)}finally{if(generation===callGeneration){stopCues();processing=false;if(active)setTimeout(listen,350)}}}
 function setMicIcon(label){mic.innerHTML=label==="Mute"?"<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>":"<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 3 18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9V5a3 3 0 0 0-5.8-1.1M5 10a7 7 0 0 0 12 5.2M19 10a7 7 0 0 1-.5 2.6M12 17v5m-4 0h8\"/></svg>";if(label==="Start Voice")mic.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"23\" height=\"23\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>";mic.setAttribute("aria-label",label);mic.title=label;mic.classList.toggle("is-muted",label==="Unmute")}
 function openPortrait() {
   view.classList.add("active");
   active=true;
   callGeneration++;
+  joinCue();
   setPortrait("3d");
   voiceStarted=false;
   muted=false;
@@ -156,7 +195,7 @@ function startVoice() {
   if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}voiceStarted=true;setMicIcon("Mute");recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=false;recognition.onresult=e=>{const t=Array.from(e.results).map(x=>x[0].transcript).join(" ").trim();if(t)askVoice(t)};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing&&!speaking)setTimeout(listen,650)};listen() }
 call.addEventListener("click",()=>{openPortrait();startVoice()});
 mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;setMicIcon(muted?"Unmute":"Mute");if(muted){stopListen();status("Microphone muted")}else listen()});
-hangup.addEventListener("click",()=>{active=false;stopSarvamAudio();callGeneration++;stopListen();finishSpeech?.();finishSpeech=null;window.speechSynthesis?.cancel();avatar?.stop();speaking=false;processing=false;view.classList.remove("active");recognition=null});
+hangup.addEventListener("click",()=>{stopCues();active=false;stopSarvamAudio();callGeneration++;stopListen();finishSpeech?.();finishSpeech=null;window.speechSynthesis?.cancel();avatar?.stop();speaking=false;processing=false;view.classList.remove("active");recognition=null});
 openPortrait();
 </script></body></html>
 
