@@ -36,7 +36,7 @@ const view=document.querySelector(".callview"),face=view.querySelector(".anime")
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let recognition=null,active=false,muted=false,processing=false,speaking=false,callHistory=[];let avatar, avatarLoad;
 function startAvatar(){
-  avatarLoad ||= import("/miyu-avatar.js?v=2").then(module => avatar ||= module.createMiyuAvatar(face))
+  avatarLoad ||= import("/miyu-avatar.js?v=3").then(module => avatar ||= module.createMiyuAvatar(face))
     .catch(error => { avatarLoad=null; console.warn("Miyu 3D module unavailable", error) });
   void avatarLoad.then(model => { if(active && view.dataset.portrait==="3d") model?.start() });
 }

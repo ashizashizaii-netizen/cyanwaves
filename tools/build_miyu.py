@@ -112,20 +112,8 @@ def radial(name,rings,mat,parent,n=64,front_power=1):
     mod.render_levels=2
     return ob
 
-face=radial("Face",[(.018,.01,.08,.02),(.045,.13,.245,.11),(.13,.28,.34,.225),(.255,.394,.385,.30),
+radial("Face",[(.018,.01,.08,.02),(.045,.13,.245,.11),(.13,.28,.34,.225),(.255,.394,.385,.30),
     (.40,.447,.388,.395),(.54,.447,.366,.411),(.67,.425,.342,.41),(.78,.365,.30,.36),(.88,.255,.22,.28),(.93,.02,.02,.02)],skin,head,40,.67)
-# Paint diffuse cheek color into the mesh so it survives the GLB export.
-facial_skin=skin.copy()
-facial_skin.name="Miyu face color"
-face.data.materials[0]=facial_skin
-color=face.data.color_attributes.new(name="Complexion",type="FLOAT_COLOR",domain="POINT")
-for i,v in enumerate(face.data.vertices):
-    x,y,z=v.co
-    redness=.58*math.exp(-((abs(x)-.29)/.12)**2-((z-.35)/.091)**2)*max(0,min(1,-y*3.4))
-    color.data[i].color=(.82-.010*redness,.46-.22*redness,.39-.10*redness,1)
-paint=facial_skin.node_tree.nodes.new("ShaderNodeVertexColor")
-paint.layer_name="Complexion"
-facial_skin.node_tree.links.new(paint.outputs["Color"],facial_skin.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 ell("Neck",(.09,.022,1.15),(.177,.166,.31),skin,torso,32,20,.25)
 ell("Shoulders",(-.06,.07,.94),(.701,.278,.237),skin,torso,40,24,.14)
 ell("Forward shoulder",(-.54,-.116,.90),(.223,.23,.25),skin,torso,32,20,-.24)
