@@ -127,7 +127,12 @@ function stopCues(){
  clearInterval(cueTimer);clearTimeout(cueDelay);
  cueTimer=null;cueDelay=null;cueMode="";
 }
-function joinCue(){stopCues();} // Call starts silently.
+function joinCue(){
+ stopCues();
+ // A single soft, short two-note chime when the call opens.
+ cueTone(660,0,.075,.005);
+ cueTone(880,.095,.105,.004);
+}
 function startWaitingCue(){
  stopCues();
  // No sound while idle or during the initial reply wait.
