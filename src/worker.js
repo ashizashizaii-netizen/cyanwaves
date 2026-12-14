@@ -1,5 +1,5 @@
 import { messagesStore } from "./messages.js";
-import { miyuChat } from "./miyu.js";
+import { miyuChat, miyuTts } from "./miyu.js";
 import { economyApi, economyStore } from "./economy.js";
 import { ArenaLobby, arenaLobby } from "./arena-lobby.js";
 export { ArenaLobby };
@@ -726,6 +726,7 @@ export default {
       }
     }
     if (url.pathname === "/api/miyu/chat") return miyuChat(request, env);
+    if (url.pathname === "/api/miyu/tts") return miyuTts(request, env);
     if (url.pathname === "/api/health") {
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET" } });
       return apiJson({ status: "ok", service: "dream-show-studio", authentication: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? "configured" : "awaiting-credentials", database: "not-configured", channelAnalysis: env.YOUTUBE_API_KEY ? "configured" : "awaiting-api-key" });
