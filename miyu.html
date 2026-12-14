@@ -15,7 +15,7 @@
 .callview.active{display:grid}
 .callview header h2{margin:4px 0;font-size:clamp(19px,3dvh,26px)}
 .callview header p{margin:4px 0;color:#d6c8e6;font-size:14px}
-.anime{position:relative;width:min(100%,760px);height:100%;min-height:0;overflow:hidden}
+.anime{position:relative;width:min(100%,calc(100dvh - 148px),760px);aspect-ratio:1;max-height:100%;align-self:center;min-height:0;overflow:hidden;border-radius:22px}
 .miyu-art,.miyu-canvas{width:100%;height:100%;position:absolute;inset:0}
 .miyu-art{display:block;object-fit:contain}
 .miyu-canvas{visibility:hidden;touch-action:pan-y}
@@ -27,7 +27,7 @@
 .callcontrols .hangup{background:#a4264c}
 .callcontrols .portrait-mode{background:#342442}
 .callcontrols button:focus-visible{outline:2px solid #f0c6ff;outline-offset:3px}
-</style></head><body><main class="miyu"><header class="head"><a href="/messages" aria-label="Back">‹</a><span class="avatar">M</span><div class="name"><strong>Miyu</strong><small>AI Companion · Demo</small></div><button class="call" type="button" title="Miyu AI call" aria-label="Miyu AI call">☎</button></header><section class="chat" aria-label="Miyu chat"><div class="bubble">ഹായ്! ഞാൻ Miyu. നമുക്ക് സംസാരിക്കാം.</div><p class="notice">Miyu-യോട് സന്ദേശം അയയ്ക്കാം. Call ബട്ടൺ അമർത്തി Miyu-യോട് മലയാളത്തിൽ സംസാരിക്കാം.</p></section><form class="composer"><input aria-label="Message" placeholder="Message..." maxlength="1500" required><button type="submit">Send</button></form></main><section class="callview" data-portrait="2d" aria-label="Miyu AI voice call" role="dialog" aria-modal="true"><header><h2>Miyu · AI Call</h2><p>മലയാളത്തിൽ സംസാരിക്കാം</p></header><div class="anime" aria-label="Miyu portrait"><img class="miyu-art" src="/file_00000000a3d081f5908ee1d0eaa4d8b3.png" alt="Miyu smiling with purple headphones in her room" width="1254" height="1254" draggable="false"><canvas class="miyu-canvas" aria-label="3D Miyu portrait"></canvas></div><p class="callstatus" aria-live="polite">Connecting…</p><div class="callcontrols"><button class="portrait-mode" type="button">Show 3D</button><button class="mic" type="button">Mute</button><button class="hangup" type="button">End Call</button></div></section><script>
+</style></head><body><main class="miyu"><header class="head"><a href="/messages" aria-label="Back">‹</a><span class="avatar">M</span><div class="name"><strong>Miyu</strong><small>AI Companion · Demo</small></div><button class="call" type="button" title="Miyu AI call" aria-label="Miyu AI call">☎</button></header><section class="chat" aria-label="Miyu chat"><div class="bubble">ഹായ്! ഞാൻ Miyu. നമുക്ക് സംസാരിക്കാം.</div><p class="notice">Miyu-യോട് സന്ദേശം അയയ്ക്കാം. Call ബട്ടൺ അമർത്തി Miyu-യോട് മലയാളത്തിൽ സംസാരിക്കാം.</p></section><form class="composer"><input aria-label="Message" placeholder="Message..." maxlength="1500" required><button type="submit">Send</button></form></main><section class="callview" data-portrait="3d" aria-label="Miyu AI voice call" role="dialog" aria-modal="true"><header><h2>Miyu · AI Call</h2><p>മലയാളത്തിൽ സംസാരിക്കാം</p></header><div class="anime" aria-label="Miyu portrait"><img class="miyu-art" src="/file_00000000a3d081f5908ee1d0eaa4d8b3.png" alt="Miyu smiling with purple headphones in her room" width="1254" height="1254" draggable="false"><canvas class="miyu-canvas" aria-label="3D Miyu portrait"></canvas></div><p class="callstatus" aria-live="polite">Connecting…</p><div class="callcontrols"><button class="portrait-mode" type="button">Show 2D</button><button class="mic" type="button">Start Voice</button><button class="hangup" type="button">End Call</button></div></section><script>
 const form=document.querySelector(".composer"),input=form.querySelector("input"),send=form.querySelector("button"),chat=document.querySelector(".chat"),call=document.querySelector(".call");
 const history=[];let busy=false;function syncViewport(){const viewport=window.visualViewport;if(viewport){document.querySelector(".miyu").style.height=Math.round(viewport.height)+"px"}}if(window.visualViewport){window.visualViewport.addEventListener("resize",syncViewport);syncViewport()}
 function bubble(text,mine=false){const el=document.createElement("div");el.className="bubble";el.style.alignSelf=mine?"flex-end":"flex-start";if(mine)el.style.background="#60369a";el.textContent=text;chat.append(el);el.scrollIntoView({block:"end",behavior:"smooth"});return el}
@@ -36,7 +36,7 @@ const view=document.querySelector(".callview"),face=view.querySelector(".anime")
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let recognition=null,active=false,muted=false,processing=false,speaking=false,callHistory=[];let avatar, avatarLoad;
 function startAvatar(){
-  avatarLoad ||= import("/miyu-avatar.js?v=1").then(module => avatar ||= module.createMiyuAvatar(face))
+  avatarLoad ||= import("/miyu-avatar.js?v=2").then(module => avatar ||= module.createMiyuAvatar(face))
     .catch(error => { avatarLoad=null; console.warn("Miyu 3D module unavailable", error) });
   void avatarLoad.then(model => { if(active && view.dataset.portrait==="3d") model?.start() });
 }
@@ -48,7 +48,7 @@ function setPortrait(mode) {
   else avatar?.stop();
 }
 portraitMode.addEventListener("click", () => setPortrait(view.dataset.portrait === "2d" ? "3d" : "2d"));
-let callGeneration=0, finishSpeech;
+let callGeneration=0, finishSpeech, voiceStarted=false;
 function status(t){statusEl.textContent=t}
 function listen(){if(!active||muted||processing||speaking||!recognition)return;try{recognition.start();status("കേൾക്കുന്നു… മലയാളത്തിൽ സംസാരിക്കൂ") }catch(e){}}
 function stopListen(){try{recognition?.stop()}catch(e){}}
@@ -80,9 +80,22 @@ function say(t) {
   });
 }
 async function askVoice(message){if(!active||processing)return;const generation=callGeneration;processing=true;stopListen();status("Miyu മറുപടി തയ്യാറാക്കുന്നു…");try{const r=await fetch("/api/miyu/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:callHistory})});const d=await r.json();if(!active||generation!==callGeneration)return;if(!r.ok||!d.reply)throw Error(d.error||"AI unavailable");callHistory.push({role:"user",text:message},{role:"model",text:d.reply});callHistory=callHistory.slice(-12);await say(d.reply)}catch(e){if(generation===callGeneration)status("മറുപടി ലഭിച്ചില്ല: "+e.message)}finally{if(generation===callGeneration){processing=false;if(active)setTimeout(listen,350)}}}
-call.addEventListener("click",()=>{view.classList.add("active");active=true;callGeneration++;setPortrait("2d");muted=false;mic.textContent="Mute";callHistory=[];if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=false;recognition.onresult=e=>{const t=Array.from(e.results).map(x=>x[0].transcript).join(" ").trim();if(t)askVoice(t)};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing&&!speaking)setTimeout(listen,650)};listen()});
-mic.addEventListener("click",()=>{muted=!muted;mic.textContent=muted?"Unmute":"Mute";if(muted){stopListen();status("Microphone muted")}else listen()});
+function openPortrait() {
+  view.classList.add("active");
+  active=true;
+  callGeneration++;
+  setPortrait("3d");
+  voiceStarted=false;
+  muted=false;
+  callHistory=[];
+  mic.textContent="Start Voice";
+  status("സംസാരിക്കാൻ Start Voice അമർത്തൂ");
+}
+function startVoice() {
+  if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}voiceStarted=true;mic.textContent="Mute";recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=false;recognition.onresult=e=>{const t=Array.from(e.results).map(x=>x[0].transcript).join(" ").trim();if(t)askVoice(t)};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing&&!speaking)setTimeout(listen,650)};listen() }
+call.addEventListener("click",()=>{openPortrait();startVoice()});
+mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;mic.textContent=muted?"Unmute":"Mute";if(muted){stopListen();status("Microphone muted")}else listen()});
 hangup.addEventListener("click",()=>{active=false;callGeneration++;stopListen();finishSpeech?.();finishSpeech=null;window.speechSynthesis?.cancel();avatar?.stop();speaking=false;processing=false;view.classList.remove("active");recognition=null});
-
+openPortrait();
 </script></body></html>
 

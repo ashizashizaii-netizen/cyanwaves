@@ -45,7 +45,8 @@ def pivot(name, where, parent=None):
 
 root=pivot("Miyu",(0,0,0))
 torso=pivot("Breath",(0,0,0),root)
-head=pivot("Head",(0,0,1.20),torso)
+head=pivot("Head",(.18,-.04,1.20),torso)
+head.rotation_euler=(.035,-.18,.23)
 
 def mesh(name, verts, faces, mat, parent):
     data=bpy.data.meshes.new(name)
@@ -111,20 +112,33 @@ def radial(name,rings,mat,parent,n=64,front_power=1):
     mod.render_levels=2
     return ob
 
-radial("Face",[(.018,.01,.08,.02),(.045,.13,.245,.11),(.13,.28,.34,.225),(.255,.394,.385,.30),
+face=radial("Face",[(.018,.01,.08,.02),(.045,.13,.245,.11),(.13,.28,.34,.225),(.255,.394,.385,.30),
     (.40,.447,.388,.395),(.54,.447,.366,.411),(.67,.425,.342,.41),(.78,.365,.30,.36),(.88,.255,.22,.28),(.93,.02,.02,.02)],skin,head,40,.67)
-ell("Neck",(0,.047,1.16),(.172,.176,.30),skin,torso)
-ell("Shoulders",(0,.06,.92),(.735,.275,.234),skin,torso)
-radial("Sweater",[(.05,.52,.23,.22),(.22,.56,.25,.24),(.49,.60,.30,.29),(.74,.62,.31,.26),(.84,.64,.26,.24)],knit,torso,36)
+# Paint diffuse cheek color into the mesh so it survives the GLB export.
+facial_skin=skin.copy()
+facial_skin.name="Miyu face color"
+face.data.materials[0]=facial_skin
+color=face.data.color_attributes.new(name="Complexion",type="FLOAT_COLOR",domain="POINT")
+for i,v in enumerate(face.data.vertices):
+    x,y,z=v.co
+    redness=.58*math.exp(-((abs(x)-.29)/.12)**2-((z-.35)/.091)**2)*max(0,min(1,-y*3.4))
+    color.data[i].color=(.82-.010*redness,.46-.22*redness,.39-.10*redness,1)
+paint=facial_skin.node_tree.nodes.new("ShaderNodeVertexColor")
+paint.layer_name="Complexion"
+facial_skin.node_tree.links.new(paint.outputs["Color"],facial_skin.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
+ell("Neck",(.09,.022,1.15),(.177,.166,.31),skin,torso,32,20,.25)
+ell("Shoulders",(-.06,.07,.94),(.701,.278,.237),skin,torso,40,24,.14)
+ell("Forward shoulder",(-.54,-.116,.90),(.223,.23,.25),skin,torso,32,20,-.24)
+radial("Sweater",[(.035,.48,.28,.23),(.17,.59,.32,.24),(.39,.61,.36,.29),(.60,.59,.31,.26),(.76,.60,.27,.24)],knit,torso,36)
 for side in (-1,1):
-    ell("Sleeve",(.58*side,.04,.47),(.235,.245,.453),knit,torso,24,20,.22*side)
+    if side<0: ell("Loose sleeve",(-.51,-.23,.38),(.296,.278,.43),knit,torso,32,22,-.30)
 
     ell("Ear",(.445*side,.007,.36),(.064,.08,.119),skin,head)
     ell("Piercing",(.469*side,-.065,.287),(.012,.012,.012),gold,head,12,8)
-for i in range(-14,15):
+for i in range(-13,14):
     x=i*.039
     y=-.277*math.sqrt(1-(x/.67)**2)
-    tube("Rib stitch",[(x,y+.02,.752),(x,y-.015,.79),(x,y+.005,.836)],.006,.005,rib,torso,5,5,False)
+    tube("Rib stitch",[(x,y+.022,.692),(x,y-.002,.723),(x,y+.016,.754)],.006,.005,rib,torso,5,5,False)
 
 def bow(x,y,z,scale,parent):
     for s in (-1,1):
@@ -132,7 +146,7 @@ def bow(x,y,z,scale,parent):
         tube("Ribbon tail",[(x,y,z),(x+s*.037*scale,y-.008,z-.065*scale),(x+s*.064*scale,y+.004,z-.105*scale)],.024*scale,.008*scale,bowMat,parent,11)
     ell("Ribbon knot",(x,y-.014*scale,z),(.023*scale,.019*scale,.023*scale),bowMat,parent,16,10)
 
-bow(0,-.307,.742,1,torso)
+bow(.04,-.319,.67,1.15,torso)
 tube("Pendant chain",[(-.25,-.196,1.022),(-.14,-.244,.924),(0,-.268,.875),(.14,-.244,.924),(.25,-.196,1.022)],.005,.005,gold,torso,25,6,False)
 ell("Amethyst pendant",(0,-.276,.873),(.024,.011,.029),shell,torso,16,12)
 ell("Nose",(0,-.382,.349),(.043,.043,.071),skin,head,24,16)
@@ -142,10 +156,10 @@ def eye(side):
     x=side*.188
     z=.471
     fig=pivot("Gaze_L" if side<0 else "Gaze_R",(x,-.405,z),head)
-    ell("Eye white",(x,-.361,z),(.154,.070,.075),white,head,32,18,.12*-side)
-    ell("Iris rim",(0,0,0),(.079,.021,.074),iris,fig,28,18)
-    ell("Iris inner",(0,-.013,-.005),(.067,.013,.065),irisLight,fig)
-    ell("Pupil",(0,-.025,.002),(.035,.007,.044),dark,fig)
+    ell("Eye white",(x,-.361,z),(.154,.066,.069),white,head,32,18,.12*-side)
+    ell("Iris rim",(0,0,0),(.079,.021,.077),iris,fig,28,18)
+    ell("Iris inner",(0,-.013,-.005),(.069,.013,.071),irisLight,fig)
+    ell("Pupil",(0,-.025,.002),(.035,.007,.048),dark,fig)
     for dx,dz,sz in ((-.024,.029,.015),(.028,-.022,.007)):
         ell("Eye highlight",(dx,-.034,dz),(sz,.005,sz),spark,fig,12,8)
     def boundary(a):
@@ -213,6 +227,14 @@ for side in (-1,1):
         tube("Temple lock",[(side*(.26+.07*f),-.20,.84-.025*f),(side*(.416+.04*f),-.304,.66),(side*(.469+.022*f),-.29,.42),
             (side*(.465+.05*f),-.331,.24),(side*(.329+.06*f),-.413,.17-.14*f)],.066-.018*f,.044,hair[i],head,28,10)
 
+for side in (-1,1):
+    follow=bpy.data.objects["Hair_L" if side<0 else "Hair_R"]
+    for i in range(5):
+        f=i/4
+        tube("Fine loose strands",[(side*(.022+.023*f),-.10,.002),
+            (side*(.082+.038*f),-.095,-.23),(side*(.086+.062*f),-.119,-.43),
+            (side*(.226+.06*f),-.20,-.69),(side*(.222+.10*f),-.22,-.91),
+            (side*(.14+.12*f),-.28,-1.14)],.012+.003*f,.009,hair[(i+1)%3],follow,28,6)
 for i,(end,z) in enumerate([(-.46,.54),(-.35,.58),(-.24,.62),(-.14,.605),(-.045,.567),(.055,.621),(.25,.65),(.42,.56)]):
     tube("Swept fringe",[(.095+.018*i,-.266,.947),(end*.46,-.385,.822),(end*.81,-.404,.708),(end,-.418,z)],.071 if i<5 else .067,.025,hair[(i+1)%4],head,28,10)
 for s in (-1,1):
@@ -227,6 +249,73 @@ for k in range(5):
     a=k*2*pi/5
     ell("Flower clip",(-.34+.032*cos(a),-.429,.683+.032*sin(a)),(.017,.012,.030),petal,head,16,10,pi/2-a)
 ell("Flower center",(-.34,-.441,.683),(.013,.009,.013),gold,head,12,8)
+
+# The raised arm is independent of the head. Keep the palm close to the cheek
+# while the subtle conversational rotation plays around the model's rest pose.
+tube("Raised sleeve",[(.47,.04,.25),(.67,-.18,.43),(.62,-.36,.66),(.51,-.42,.88),(.46,-.43,1.06)],.218,.177,knit,torso,34,16,False)
+tube("Rib-knit cuff",[(.515,-.432,.86),(.478,-.445,.97),(.455,-.454,1.07)],.135,.115,rib,torso,16,16,False)
+for i in range(20):
+    a=2*pi*i/20
+    u,v=.139*cos(a),.115*sin(a)
+    tube("Cuff rib",[(.515+u,-.432+v,.85),(.478+u,-.445+v,.96),(.455+u,-.454+v,1.066)],.004,.004,knit,torso,8,5,False)
+tube("Wrist",[(.46,-.451,1.014),(.445,-.449,1.126),(.503,-.432,1.245)],.084,.059,skin,torso,14,12,False)
+ell("Palm against cheek",(.483,-.439,1.296),(.105,.063,.15),skin,torso,30,22,-.38)
+for i in range(4):
+    x=.452+i*.033
+    z=1.405+i*.013
+    tube("Curled finger",[(x+.015,-.415,z-.094),(x+.039,-.435,z+.022),(x+.017,-.467,z+.048),(x-.012,-.481,z+.024),(x-.025,-.476,z-.027)],.026-i*.002,.022,skin,torso,22,10,False)
+tube("Thumb",[(.456,-.466,1.236),(.407,-.481,1.293),(.407,-.474,1.352)],.035,.029,skin,torso,15,10,False)
+for side in (-1,1):
+    for i in range(4):
+        k=i/4
+        tube("Sleeve fold",[(side*(.36+.13*k),-.421,.20+.10*i),(side*(.48+.15*k),-.482,.24+.10*i),
+             (side*(.67+.04*k),-.422,.29+.10*i)],.008,.007,knit,torso,17,8)
+# Low-poly room geometry sits behind the animated portrait.
+room=pivot("Room",(0,1.02,0),root)
+wall=material("Plum wall",(.125,.043,.176),.93)
+frameMat=material("Window trim",(.25,.135,.33),.77)
+pane=material("Twilight glass",(.044,.055,.16),.4)
+wood=material("Shelf",(.25,.132,.28),.7)
+leaf=material("Pothos",(.136,.218,.058),.74)
+neon=material("Miyu neon",(.78,.15,.63))
+p=neon.node_tree.nodes.get("Principled BSDF")
+p.inputs["Emission"].default_value=(.79,.17,.65,1)
+p.inputs["Emission Strength"].default_value=2.9
+def block(name,where,scale,mat,parent):
+    bpy.ops.mesh.primitive_cube_add()
+    ob=bpy.context.object
+    ob.name=name
+    ob.parent=parent
+    ob.location=where
+    ob.scale=scale
+    ob.data.materials.append(mat)
+    return ob
+block("Wall",(0,.19,1.52),(2.7,.04,1.55),wall,room)
+block("Window",(.86,.10,1.70),(.63,.035,.67),pane,room)
+for x in (.25,.86,1.48):block("Window mullion",(x,.02,1.70),(.025,.056,.67),frameMat,room)
+for z in (1.04,1.48,1.94,2.37):block("Window rail",(.86,.02,z),(.65,.055,.025),frameMat,room)
+block("Sill",(.82,-.045,1.035),(.70,.17,.034),wood,room)
+block("Desk",(-.86,-.10,.78),(.55,.19,.045),wood,room)
+ell("Plush body",(-.92,-.07,.93),(.185,.12,.19),padding,room)
+ell("Plush head",(-.93,-.095,1.09),(.173,.14,.136),padding,room)
+for q in (-1,1):
+    ell("Plush ear",(-.93+q*.119,-.081,1.18),(.064,.065,.079),padding,room)
+    ell("Plush eye",(-.93+q*.051,-.231,1.094),(.014,.01,.014),dark,room,12,8)
+ell("Plush muzzle",(-.93,-.232,1.052),(.056,.018,.038),rib,room,16,10)
+for i in range(11):
+    x=-1.15+.024*i+.096*sin(i*1.41)
+    z=2.47-.086*i
+    ell("Trailing leaf",(x-.12,.072,z+.12),(.060,.028,.12),leaf,room,15,9,.4*sin(i*2.1))
+label=bpy.data.curves.new("Miyu sign","FONT")
+label.body="Miyu ♡"
+label.size=.19
+label.extrude=.001
+sign=bpy.data.objects.new("Miyu sign",label)
+bpy.context.collection.objects.link(sign)
+sign.parent=room
+sign.location=(-1.20,.087,1.66)
+sign.rotation_euler.x=pi/2
+label.materials.append(neon)
 
 # Batch static parts sharing a material and an animation pivot.
 batches={}
@@ -247,7 +336,7 @@ for f in (1,49,97,145):
     phase=(f-1)/144*2*pi
     torso.scale=(1,1+.013*sin(phase),1+.008*sin(phase))
     torso.keyframe_insert("scale",frame=f)
-    head.rotation_euler=(.019*cos(phase),.036*sin(phase),.015*sin(phase))
+    head.rotation_euler=(.028+.007*cos(phase),-.18+.009*sin(phase),.23+.007*sin(phase))
     head.keyframe_insert("rotation_euler",frame=f)
 scene=bpy.context.scene
 scene.frame_end=145
@@ -273,19 +362,19 @@ camera=bpy.data.objects.new("Portrait",cam)
 scene.collection.objects.link(camera)
 scene.camera=camera
 cam.type='ORTHO'
-cam.ortho_scale=2.64
+cam.ortho_scale=2.55
 scene.render.engine='CYCLES'
 scene.cycles.samples=12
 scene.render.resolution_x=640
-scene.render.resolution_y=680
+scene.render.resolution_y=640
 scene.render.resolution_percentage=100
 scene.world=bpy.data.worlds.new("Lavender backdrop")
 scene.world.color=(.10,.075,.12)
-camera.location=(.45,-6,1.45)
-camera.rotation_euler=(Vector((0,0,1.21))-camera.location).to_track_quat("-Z","Y").to_euler()
+camera.location=(.07,-6,1.44)
+camera.rotation_euler=(Vector((.025,0,1.19))-camera.location).to_track_quat("-Z","Y").to_euler()
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(out/"Miyu.blend"))
-for name,loc in [('front',(0,-6,1.36)),('three-quarter',(2,-6,1.55))]:
+for name,loc in [('reference-angle',(.07,-6,1.44)),('three-quarter',(1.85,-6,1.56))]:
     camera.location=loc
     camera.rotation_euler=(Vector((0,0,1.21))-camera.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/(name+".png"))

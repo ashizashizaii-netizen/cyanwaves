@@ -86,19 +86,27 @@ export function createMiyuAvatar(frame) {
     engine.setHardwareScalingLevel(1 / Math.min(maxDpr, window.devicePixelRatio || 1));
     const world = new B.Scene(engine);
     world.clearColor = new B.Color4(0,0,0,0);
-    const camera = new B.FreeCamera("Portrait",new B.Vector3(.12,1.25,5.3),world);
-    camera.setTarget(new B.Vector3(0,1.21,0));
-    camera.fov = .49;
+    const camera = new B.FreeCamera("Portrait",new B.Vector3(.07,1.44,6),world);
+    camera.setTarget(new B.Vector3(.025,1.19,0));
+    camera.mode = B.Camera.ORTHOGRAPHIC_CAMERA;
+    function fitCamera() {
+      const aspect=engine.getRenderWidth()/Math.max(1,engine.getRenderHeight());
+      const halfHeight=Math.max(1.27,1.21/Math.max(.1,aspect));
+      camera.orthoTop=halfHeight;
+      camera.orthoBottom=-halfHeight;
+      camera.orthoLeft=-halfHeight*aspect;
+      camera.orthoRight=halfHeight*aspect;
+    }
     const fill = new B.HemisphericLight("Ambient",new B.Vector3(0,1,.6),world);
-    fill.intensity = 1.65;
+    fill.intensity = 1.02;
     fill.groundColor = new B.Color3(.44,.36,.56);
     const key = new B.DirectionalLight("Soft key",new B.Vector3(.46,-.54,-.71),world);
-    key.intensity = 1.1;
+    key.intensity = .87;
     key.diffuse = new B.Color3(1,.86,.90);
     const rim = new B.DirectionalLight("Rim",new B.Vector3(-.45,-.36,.8),world);
-    rim.intensity = 1.5;
+    rim.intensity = 1.1;
     rim.diffuse = new B.Color3(.67,.39,1);
-    await B.ImportMeshAsync("/assets/miyu.glb", world);
+    await B.ImportMeshAsync("/assets/miyu-posed.glb", world);
     if (!active || world.isDisposed) { engine?.dispose(); engine = null; return; }
     const targets = new Map();
     for (const mesh of world.meshes) {
@@ -129,7 +137,7 @@ export function createMiyuAvatar(frame) {
     const center = () => { targetX=.1; targetY=0; };
     canvas.addEventListener("pointermove",pointer);
     canvas.addEventListener("pointerleave",center);
-    const resize = new ResizeObserver(() => engine?.resize());
+    const resize = new ResizeObserver(() => { engine?.resize(); if(engine) fitCamera(); });
     resize.observe(frame);
     scene = world;
     world.onDisposeObservable.addOnce(() => {
@@ -160,9 +168,9 @@ export function createMiyuAvatar(frame) {
       if(reduced.matches) return;
       px+=(targetX-px)*dt*5;
       py+=(targetY-py)*dt*5;
-      const yaw=px*.17 + .044*Math.sin(t*.72);
-      const pitch=py*.12 + .03*Math.sin(t*1.31) + (speech ? .012*Math.sin(t*3.1) : 0);
-      rotate("Head",pitch,yaw,.05*Math.cos(t*.58));
+      const yaw=px*.071 + .017*Math.sin(t*.72);
+      const pitch=py*.05 + .014*Math.sin(t*1.31) + (speech ? .007*Math.sin(t*3.1) : 0);
+      rotate("Head",pitch,yaw,.016*Math.cos(t*.58));
       rotate("Jaw",phone==="Closed" ? 0 : -.045*lipAmount,0,0);
       for(const name of ["Gaze_L","Gaze_R"]) {
         nodes[name].scaling.y=1-blink*.84;
@@ -176,6 +184,7 @@ export function createMiyuAvatar(frame) {
       rotate("Hair_R",.018*Math.sin(t*1.6+.7),hairA-yaw,(hairA-yaw)*.68);
     });
     engine.resize();
+    fitCamera();
     engine.runRenderLoop(render);
     world.onAfterRenderObservable.addOnce(() => frame.classList.add("has-3d"));
   }
