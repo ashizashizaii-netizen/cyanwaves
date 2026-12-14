@@ -1,0 +1,292 @@
+"""Build Miyu's editable call portrait. Blender 3.6+, no external dependencies."""
+import bpy, math, sys
+from pathlib import Path
+from mathutils import Vector
+from math import sin, cos, pi
+
+out = Path(sys.argv[sys.argv.index("--")+1]).resolve()
+out.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+def material(name, color, rough=.48, metallic=0):
+    m=bpy.data.materials.new(name)
+    m.diffuse_color=(*color,1)
+    m.use_nodes=True
+    p=m.node_tree.nodes.get("Principled BSDF")
+    p.inputs["Base Color"].default_value=(*color,1)
+    p.inputs["Roughness"].default_value=rough
+    p.inputs["Metallic"].default_value=metallic
+    return m
+
+skin=material("Peach porcelain",(.82,.46,.39),.57)
+skinShade=material("Warm lash line",(.53,.19,.19))
+lip=material("Rose lip",(.58,.23,.25))
+mouth=material("Mouth interior",(.065,.012,.025))
+white=material("Eye ivory",(.94,.85,.89),.29)
+dark=material("Lashes and pupil",(.019,.006,.025),.39)
+iris=material("Violet iris rim",(.17,.034,.35),.32)
+irisLight=material("Amethyst iris",(.43,.12,.74),.29)
+spark=material("Catchlight",(.99,.89,1),.25)
+hair=[material("Plum hair "+str(i),c,.39+i*.045) for i,c in enumerate(((.014,.006,.020),(.024,.009,.032),(.034,.014,.043),(.051,.020,.064)))]
+knit=material("Ivory lavender knit",(.69,.57,.70),.87)
+rib=material("Raised knit",(.75,.65,.77),.9)
+shell=material("Pearlescent lavender",(.54,.34,.72),.28,.23)
+padding=material("Headphone padding",(.11,.065,.16),.78)
+bowMat=material("Violet ribbon",(.35,.11,.59),.5)
+petal=material("Orchid petal",(.82,.38,.71))
+gold=material("Charm set",(.8,.55,.33),.32,.62)
+
+def pivot(name, where, parent=None):
+    ob=bpy.data.objects.new(name,None)
+    bpy.context.collection.objects.link(ob)
+    ob.parent=parent
+    ob.location=where
+    return ob
+
+root=pivot("Miyu",(0,0,0))
+torso=pivot("Breath",(0,0,0),root)
+head=pivot("Head",(0,0,1.20),torso)
+
+def mesh(name, verts, faces, mat, parent):
+    data=bpy.data.meshes.new(name)
+    data.from_pydata(verts,[],faces)
+    data.update()
+    ob=bpy.data.objects.new(name,data)
+    bpy.context.collection.objects.link(ob)
+    ob.parent=parent
+    ob.data.materials.append(mat)
+    for p in data.polygons: p.use_smooth=True
+    return ob
+
+def ell(name,loc,scale,mat,parent,seg=24,rings=16,rot=0):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg,ring_count=rings)
+    ob=bpy.context.object
+    ob.name=name
+    ob.parent=parent
+    ob.location=loc
+    ob.scale=scale
+    ob.rotation_euler.y=rot
+    ob.data.materials.append(mat)
+    for p in ob.data.polygons:p.use_smooth=True
+    return ob
+
+def tube(name,points,width,depth,mat,parent,steps=30,sides=8,taper=True):
+    pts=[Vector(p) for p in points]
+    def path(u):
+        i=min(int(u),len(pts)-2)
+        t=u-i
+        b,c=pts[i:i+2]
+        a=pts[max(0,i-1)]
+        d=pts[min(len(pts)-1,i+2)]
+        return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
+    vertices=[]
+    for j in range(steps+1):
+        f=j/steps
+        u=f*(len(pts)-1)
+        p=path(u)
+        tangent=(path(min(len(pts)-1,u+.002))-path(max(0,u-.002))).normalized()
+        right=tangent.cross(Vector((0,1,0))).normalized()
+        if right.length<.01:right=Vector((1,0,0))
+        up=tangent.cross(right)
+        taper_factor=(.02+.98*max(0,sin(pi*(.23+.77*f)))**.72) if taper else 1
+        for k in range(sides):
+            a=2*pi*k/sides
+            vertices.append(p+taper_factor*(width*cos(a)*right+depth*sin(a)*up))
+    faces=[(j*sides+k,j*sides+(k+1)%sides,(j+1)*sides+(k+1)%sides,(j+1)*sides+k)
+           for j in range(steps) for k in range(sides)]
+    return mesh(name,vertices,faces,mat,parent)
+
+def radial(name,rings,mat,parent,n=64,front_power=1):
+    verts=[]
+    for z,w,f,b in rings:
+        for k in range(n):
+            a=2*pi*k/n
+            h=cos(a)
+            verts.append((w*sin(a),-(f if h>=0 else b)*(1 if h>=0 else -1)*abs(h)**(front_power if h>=0 else 1),z))
+    faces=[(j*n+k,(j+1)*n+k,(j+1)*n+(k+1)%n,j*n+(k+1)%n)
+           for j in range(len(rings)-1) for k in range(n)]
+    ob=mesh(name,verts,faces,mat,parent)
+    mod=ob.modifiers.new("Smooth silhouette","SUBSURF")
+    mod.levels=2
+    mod.render_levels=2
+    return ob
+
+radial("Face",[(.018,.01,.08,.02),(.045,.13,.245,.11),(.13,.28,.34,.225),(.255,.394,.385,.30),
+    (.40,.447,.388,.395),(.54,.447,.366,.411),(.67,.425,.342,.41),(.78,.365,.30,.36),(.88,.255,.22,.28),(.93,.02,.02,.02)],skin,head,40,.67)
+ell("Neck",(0,.047,1.16),(.172,.176,.30),skin,torso)
+ell("Shoulders",(0,.06,.92),(.735,.275,.234),skin,torso)
+radial("Sweater",[(.05,.52,.23,.22),(.22,.56,.25,.24),(.49,.60,.30,.29),(.74,.62,.31,.26),(.84,.64,.26,.24)],knit,torso,36)
+for side in (-1,1):
+    ell("Sleeve",(.58*side,.04,.47),(.235,.245,.453),knit,torso,24,20,.22*side)
+
+    ell("Ear",(.445*side,.007,.36),(.064,.08,.119),skin,head)
+    ell("Piercing",(.469*side,-.065,.287),(.012,.012,.012),gold,head,12,8)
+for i in range(-14,15):
+    x=i*.039
+    y=-.277*math.sqrt(1-(x/.67)**2)
+    tube("Rib stitch",[(x,y+.02,.752),(x,y-.015,.79),(x,y+.005,.836)],.006,.005,rib,torso,5,5,False)
+
+def bow(x,y,z,scale,parent):
+    for s in (-1,1):
+        ell("Bow loop",(x+s*.056*scale,y,z+.009*scale),(.059*scale,.018*scale,.037*scale),bowMat,parent,16,10,-s*.31)
+        tube("Ribbon tail",[(x,y,z),(x+s*.037*scale,y-.008,z-.065*scale),(x+s*.064*scale,y+.004,z-.105*scale)],.024*scale,.008*scale,bowMat,parent,11)
+    ell("Ribbon knot",(x,y-.014*scale,z),(.023*scale,.019*scale,.023*scale),bowMat,parent,16,10)
+
+bow(0,-.307,.742,1,torso)
+tube("Pendant chain",[(-.25,-.196,1.022),(-.14,-.244,.924),(0,-.268,.875),(.14,-.244,.924),(.25,-.196,1.022)],.005,.005,gold,torso,25,6,False)
+ell("Amethyst pendant",(0,-.276,.873),(.024,.011,.029),shell,torso,16,12)
+ell("Nose",(0,-.382,.349),(.043,.043,.071),skin,head,24,16)
+ell("Nose tip",(0,-.405,.325),(.043,.027,.026),skin,head)
+
+def eye(side):
+    x=side*.188
+    z=.471
+    fig=pivot("Gaze_L" if side<0 else "Gaze_R",(x,-.405,z),head)
+    ell("Eye white",(x,-.361,z),(.154,.070,.075),white,head,32,18,.12*-side)
+    ell("Iris rim",(0,0,0),(.079,.021,.074),iris,fig,28,18)
+    ell("Iris inner",(0,-.013,-.005),(.067,.013,.065),irisLight,fig)
+    ell("Pupil",(0,-.025,.002),(.035,.007,.044),dark,fig)
+    for dx,dz,sz in ((-.024,.029,.015),(.028,-.022,.007)):
+        ell("Eye highlight",(dx,-.034,dz),(sz,.005,sz),spark,fig,12,8)
+    def boundary(a):
+        return x+.151*cos(a),-.386-.015*sin(a)**2,z+.077*sin(a)+side*.018*cos(a)
+    for top in (True,False):
+        points=[boundary((0 if top else pi)+k*pi/12) for k in range(13)]
+        tube("Upper lash" if top else "Lower lash",points,.013 if top else .005,.01 if top else .005,dark if top else skinShade,head,22,7,False)
+    u=x+side*.14
+    for i in range(3):
+        tube("Outer lash",[(u-side*i*.019,-.397,z+.029+i*.009),(u+side*(.033-i*.014),-.391,z+.057+i*.008)],.006,.006,dark,head,6,5)
+    tube("Brow",[(x-side*.13,-.369,.604),(x-side*.027,-.383,.624),(x+side*.070,-.368,.63),(x+side*.122,-.334,.611)],.016,.009,hair[0],head,20,7)
+    # The lid starts above the iris and sweeps down to the curved lower rim.
+    v=[]
+    count=24
+    for row in range(5):
+        for k in range(count+1):
+            u=k/count*2-1
+            s=math.sqrt(max(0,1-u*u))
+            v.append((x+u*.163,-.462+.046*u*u,z+side*.018*u+(.084*s+.015)+row*.01))
+    faces=[(j*(count+1)+k,j*(count+1)+k+1,(j+1)*(count+1)+k+1,(j+1)*(count+1)+k) for j in range(4) for k in range(count)]
+    lid=mesh("Lid_L" if side<0 else "Lid_R",v,faces,skin,head)
+    lid.shape_key_add(name="Basis")
+    blink=lid.shape_key_add(name="Blink")
+    for i,co in enumerate(v):
+        u=(i%(count+1))/count*2-1
+        s=math.sqrt(max(0,1-u*u))
+        row=i//(count+1)
+        blink.data[i].co.z=z+side*.018*u+(-.078+row*.045)*s+.006
+for side in (-1,1):eye(side)
+
+jaw=pivot("Jaw",(0,-.387,.221),head)
+shapes={"A":(.119,.043),"I":(.128,.022),"U":(.062,.027),"E":(.121,.03),"O":(.079,.044),"Closed":(.102,.002),"FV":(.109,.013),"Smile":(.122,.012)}
+def contour(a,w,h):
+    return (w*cos(a),-.015+.044*cos(a)**2,h*sin(a)+.011*cos(a)**2)
+def morph(name,mat,strip=False):
+    verts=[]
+    for row in range(2 if strip else 1):
+        for k in range(64):
+            a=2*pi*k/64
+            p=contour(a,.105+row*.008,.007+row*.009)
+            verts.append(p)
+    faces=[(k,(k+1)%64,(k+1)%64+64,k+64) for k in range(64)] if strip else [tuple(range(64))]
+    ob=mesh(name,verts,faces,mat,jaw)
+    ob.shape_key_add(name="Basis")
+    for key,(w,h) in shapes.items():
+        sk=ob.shape_key_add(name=key)
+        for i in range(len(verts)):
+            row=i//64
+            sk.data[i].co=contour((i%64)*2*pi/64,w+row*.008,h+row*.009)
+    return ob
+morph("MouthInterior",mouth)
+morph("LipContour",lip,True)
+
+ell("Hair foundation",(0,.11,.62),(.49,.395,.42),hair[0],head,40,24)
+# Weighted follow-through pivots keep movement at the sides and back of the hairstyle.
+for side in (-1,1):
+    hairPivot=pivot("Hair_L" if side<0 else "Hair_R",(.41*side,.13,.68),head)
+    for i in range(8):
+        f=i/7
+        tube("Long wave",[(side*(.04-.17*f),.065+.18*f,.10-.11*f),(side*(.10+.06*f),.022+.16*f,-.16),
+            (side*(.05+.10*f),-.05+.2*f,-.43),(side*(.19+.09*f),-.16+.22*f,-.69),
+            (side*(.17+.18*f),-.19+.25*f,-.98),(side*(.05+.24*f),-.22+.30*f,-1.11)],.102-.041*f,.067,hair[i%len(hair)],hairPivot,33,10)
+    for i in range(4):
+        f=i/3
+        tube("Temple lock",[(side*(.26+.07*f),-.20,.84-.025*f),(side*(.416+.04*f),-.304,.66),(side*(.469+.022*f),-.29,.42),
+            (side*(.465+.05*f),-.331,.24),(side*(.329+.06*f),-.413,.17-.14*f)],.066-.018*f,.044,hair[i],head,28,10)
+
+for i,(end,z) in enumerate([(-.46,.54),(-.35,.58),(-.24,.62),(-.14,.605),(-.045,.567),(.055,.621),(.25,.65),(.42,.56)]):
+    tube("Swept fringe",[(.095+.018*i,-.266,.947),(end*.46,-.385,.822),(end*.81,-.404,.708),(end,-.418,z)],.071 if i<5 else .067,.025,hair[(i+1)%4],head,28,10)
+for s in (-1,1):
+    tube("Headband",[(0,.088,1.017),(s*.31,.057,.962),(s*.46,.025,.82),(s*.52,.006,.57)],.044,.057,shell,head,27,10,False)
+    ell("Earpad",(s*.476,.008,.449),(.081,.139,.174),padding,head)
+    ell("Ear cup",(s*.523,-.004,.452),(.073,.126,.150),shell,head,32,20,-s*.13)
+    mesh("Cat ear",[(s*.23,.025,.94),(s*.44,.032,.85),(s*.404,.036,1.148),(s*.23,.119,.94),(s*.44,.108,.85),(s*.404,.060,1.12)],
+        [(0,2,1),(3,4,5),(0,1,4,3),(0,3,5,2),(1,2,5,4)],shell,head)
+    mesh("Cat ear insert",[(s*.272,.019,.953),(s*.411,.026,.986),(s*.397,.03,1.109)],[(0,2,1)],petal,head)
+bow(-.452,-.123,.755,.85,head)
+for k in range(5):
+    a=k*2*pi/5
+    ell("Flower clip",(-.34+.032*cos(a),-.429,.683+.032*sin(a)),(.017,.012,.030),petal,head,16,10,pi/2-a)
+ell("Flower center",(-.34,-.441,.683),(.013,.009,.013),gold,head,12,8)
+
+# Batch static parts sharing a material and an animation pivot.
+batches={}
+for obj in list(bpy.context.scene.objects):
+    if obj.type=="MESH" and not obj.data.shape_keys and not obj.modifiers:
+        batches.setdefault((obj.parent,obj.data.materials[0]),[]).append(obj)
+for (parent,mat),objects in batches.items():
+    if len(objects)<2:continue
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in objects:obj.select_set(True)
+    bpy.context.view_layer.objects.active=objects[0]
+    bpy.ops.object.join()
+    objects[0].name=parent.name+" - "+mat.name
+
+# glTF uses object transforms for head, jaw and hair, plus named facial morph targets.
+# Save a single editable idle action for the Blender preview.
+for f in (1,49,97,145):
+    phase=(f-1)/144*2*pi
+    torso.scale=(1,1+.013*sin(phase),1+.008*sin(phase))
+    torso.keyframe_insert("scale",frame=f)
+    head.rotation_euler=(.019*cos(phase),.036*sin(phase),.015*sin(phase))
+    head.keyframe_insert("rotation_euler",frame=f)
+scene=bpy.context.scene
+scene.frame_end=145
+scene.frame_set(1)
+
+bpy.ops.export_scene.gltf(filepath=str(out/"miyu.glb"),export_morph=True,export_morph_normal=False,export_animations=False,
+    export_apply=True,export_yup=True,export_extras=False)
+def light(name,loc,power,color,radius):
+    d=bpy.data.lights.new(name,'AREA')
+    d.energy=power
+    d.color=color
+    d.shape='DISK'
+    d.size=radius
+    o=bpy.data.objects.new(name,d)
+    scene.collection.objects.link(o)
+    o.location=loc
+    o.rotation_euler=(Vector((0,0,1.3))-o.location).to_track_quat('-Z','Y').to_euler()
+light("Softbox",(-3,-4,5),500,(1,.86,.88),4)
+light("Lavender fill",(3,-3,2.3),230,(.74,.68,1),3)
+light("Hair rim",(1,2,4),470,(.87,.47,1),2.5)
+cam=bpy.data.cameras.new("Portrait")
+camera=bpy.data.objects.new("Portrait",cam)
+scene.collection.objects.link(camera)
+scene.camera=camera
+cam.type='ORTHO'
+cam.ortho_scale=2.64
+scene.render.engine='CYCLES'
+scene.cycles.samples=12
+scene.render.resolution_x=640
+scene.render.resolution_y=680
+scene.render.resolution_percentage=100
+scene.world=bpy.data.worlds.new("Lavender backdrop")
+scene.world.color=(.10,.075,.12)
+camera.location=(.45,-6,1.45)
+camera.rotation_euler=(Vector((0,0,1.21))-camera.location).to_track_quat("-Z","Y").to_euler()
+bpy.context.preferences.filepaths.save_version=0
+bpy.ops.wm.save_as_mainfile(filepath=str(out/"Miyu.blend"))
+for name,loc in [('front',(0,-6,1.36)),('three-quarter',(2,-6,1.55))]:
+    camera.location=loc
+    camera.rotation_euler=(Vector((0,0,1.21))-camera.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/(name+".png"))
+    bpy.ops.render.render(write_still=True)
