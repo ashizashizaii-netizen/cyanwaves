@@ -72,14 +72,14 @@ const previewButton=view.querySelector(".voice-preview"),voicePanel=view.querySe
 const VOICE_STORAGE_KEY="miyu-selected-voice";let selectedVoice="pooja";const voiceSelect={get value(){return selectedVoice}};
 const voiceCards=[...voicePanel.querySelectorAll(".voice-card")];
 function selectVoice(name){if(!voiceCards.some(card=>card.dataset.voice===name))return;selectedVoice=name;try{localStorage.setItem(VOICE_STORAGE_KEY,name)}catch(e){};voiceCards.forEach(card=>{const chosen=card.dataset.voice===name;card.classList.toggle("selected",chosen);card.setAttribute("aria-pressed",String(chosen))});view.querySelector(".selected-voice-name").textContent=name==="browser"?"Browser Voice":name[0].toUpperCase()+name.slice(1)}
-voiceOpen.addEventListener("click",()=>{voicePanel.hidden=false;voiceSearch.value="";voiceCards.forEach(c=>c.hidden=false);voiceSearch.focus()});
+voiceOpen.addEventListener("click",()=>{cueTone(620,0,.07,.009);cueTone(820,.09,.09,.008);voicePanel.hidden=false;voiceSearch.value="";voiceCards.forEach(c=>c.hidden=false);voiceSearch.focus()});
 voicePanel.querySelector(".voice-close").addEventListener("click",()=>{voicePanel.hidden=true;voiceOpen.focus()});
 voicePanel.addEventListener("click",e=>{if(e.target===voicePanel)voicePanel.hidden=true});
 voicePanel.addEventListener("keydown",e=>{if(e.key==="Escape"){voicePanel.hidden=true;voiceOpen.focus()}});
 voiceSearch.addEventListener("input",()=>{const q=voiceSearch.value.trim().toLowerCase();voiceCards.forEach(c=>{c.hidden=!c.textContent.toLowerCase().includes(q)})});
 try{const savedVoice=localStorage.getItem(VOICE_STORAGE_KEY);if(savedVoice&&voiceCards.some(c=>c.dataset.voice===savedVoice))selectVoice(savedVoice)}catch(e){};
- voiceCards.forEach(c=>c.addEventListener("click",()=>selectVoice(c.dataset.voice)));
-voicePanel.querySelector(".voice-apply").addEventListener("click",()=>{voicePanel.hidden=true;voiceOpen.focus()});
+ voiceCards.forEach(c=>c.addEventListener("click",()=>{if(selectedVoice!==c.dataset.voice){cueTone(780,0,.085,.008);cueTone(1040,.105,.1,.007)}selectVoice(c.dataset.voice)}));
+voicePanel.querySelector(".voice-apply").addEventListener("click",()=>{cueTone(880,0,.11,.008);voicePanel.hidden=true;voiceOpen.focus()});
 voicePanel.querySelector(".voice-test").addEventListener("click",()=>previewButton.click());
 let currentAudio=null, audioObjectUrl=null;
 function stopSarvamAudio(){if(currentAudio){currentAudio.pause();currentAudio.src="";currentAudio=null}if(audioObjectUrl){URL.revokeObjectURL(audioObjectUrl);audioObjectUrl=null}}
@@ -194,7 +194,7 @@ function openPortrait() {
 function startVoice() {
   if(!Recognition){status("ഈ Browser-ൽ Speech Recognition ലഭ്യമല്ല. Chrome ഉപയോഗിച്ച് ശ്രമിക്കൂ.");return}voiceStarted=true;setMicIcon("Mute");recognition=new Recognition();recognition.lang="ml-IN";recognition.interimResults=false;recognition.continuous=false;recognition.onresult=e=>{const t=Array.from(e.results).map(x=>x[0].transcript).join(" ").trim();if(t)askVoice(t)};recognition.onerror=e=>{if(active&&!muted&&!processing)status(e.error==="not-allowed"?"Microphone permission അനുവദിക്കണം.":"ശബ്ദം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല: "+e.error)};recognition.onend=()=>{if(active&&!muted&&!processing&&!speaking)setTimeout(listen,650)};listen() }
 call.addEventListener("click",()=>{openPortrait();startVoice()});
-mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;setMicIcon(muted?"Unmute":"Mute");if(muted){stopListen();status("Microphone muted")}else listen()});
+mic.addEventListener("click",()=>{if(!voiceStarted){startVoice();return}muted=!muted;setMicIcon(muted?"Unmute":"Mute");if(muted){stopCues();stopListen();status("Microphone muted")}else listen()});
 hangup.addEventListener("click",()=>{stopCues();active=false;stopSarvamAudio();callGeneration++;stopListen();finishSpeech?.();finishSpeech=null;window.speechSynthesis?.cancel();avatar?.stop();speaking=false;processing=false;view.classList.remove("active");recognition=null});
 openPortrait();
 </script></body></html>
