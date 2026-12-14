@@ -20,7 +20,7 @@ async function api(op, params = {}, keepalive = false) {
   return data;
 }
 const showError = (panel, error) => {get(panel).textContent = error.message;};
-let currentTab = sessionStorage.getItem("dream-message-tab") === "personal" ? "personal" : "groups";
+let currentTab = ["groups","personal","ai-call"].includes(sessionStorage.getItem("dream-message-tab")) ? sessionStorage.getItem("dream-message-tab") : "personal";
 let me = "", active = null, items = [], lastRender = "", pendingMessage = null, listFingerprint = "";
 let voice = null, joiningVoice = false, listing = false, reading = false;
 function selectTab(tab, focus = false) {
@@ -90,7 +90,7 @@ async function refreshList() {
     get("group-list").replaceChildren(...items.filter(item => item.kind !== "personal").map(item => card(item, () => openRoom(item))));
     get("personal-list").replaceChildren(...items.filter(item => item.kind === "personal").map(item => card(item, () => openRoom(item))));
     get("invites").replaceChildren(...data.invites.map(item => card(item, () => joinGroup(item), "Accept group invite")));
-    if (!get("personal-list").childElementCount) get("personal-list").append(create("p", "Use + to find a player and start a conversation."));
+    get("personal-empty").hidden = !!get("personal-list").childElementCount;
   } catch (error) {
     get("list-status").dataset.error = "true";
     get("new-conversation").disabled = !me || error.status === 401;
@@ -168,6 +168,10 @@ get("my-id").onclick = async () => {
     get("list-status").textContent = "Your user ID is "+me;
   }
 };
+get("player-search-shortcut").onclick = () => searchDialog("Find a player", async player => {
+  try { const result = await api("direct",{target:player.id}); await openAfter(result.id,{name:player.name,kind:"personal"}); }
+  catch(error) { showError("dialog-status",error); }
+});
 get("new-conversation").onclick = () => {
   if (currentTab === "personal") return searchDialog("New personal message", async player => {
     try {
