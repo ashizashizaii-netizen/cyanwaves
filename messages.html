@@ -5,6 +5,7 @@
   <header class="messages-header"><div><a href="/home" class="messages-brand">Dream Games</a><h1>Messages</h1></div><a class="messages-avatar" href="/profile" aria-label="My profile">◎</a></header>
   <div id="message-tabs" class="message-tabs" role="tablist" aria-label="Message types">
     <button type="button" role="tab" aria-selected="true" aria-controls="groups" id="groups-tab">Groups</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="ai-call" id="ai-call-tab" tabindex="-1">AI Call</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="personal" id="personal-tab" tabindex="-1">Personal</button>
   </div>
   <div id="lists" class="message-lists">
@@ -12,6 +13,7 @@
       <a class="conversation public-room" href="/chat"><span class="conversation-icon">#</span><span><strong>Public Chat</strong><small>Open to everyone</small></span><span aria-hidden="true">›</span></a>
       <div id="invites"></div><div id="group-list"></div>
     </section>
+    <section id="ai-call" role="tabpanel" aria-labelledby="ai-call-tab" hidden><a class="conversation" href="/miyu.html"><span class="conversation-icon">M</span><span><strong>Miyu</strong><small>AI Companion · Chat & Voice</small></span><span aria-hidden="true">›</span></a></section>
     <section id="personal" role="tabpanel" aria-labelledby="personal-tab" hidden><button type="button" id="my-id" class="message-id" hidden>Copy my user ID</button><div id="personal-list"></div></section>
     <button type="button" id="moderation" hidden>Reported messages</button>
     <p id="list-status" role="status"></p>
