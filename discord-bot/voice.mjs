@@ -1,4 +1,4 @@
-import { Readable } from "node:stream";
+import { PassThrough } from "node:stream";
 import { ChannelType, Events, PermissionsBitField } from "discord.js";
 import {
   AudioPlayerStatus, EndBehaviorType, NoSubscriberBehavior, StreamType,
@@ -18,13 +18,70 @@ const IDLE_MS = 90_000;
 const SESSION_MS = 8 * 60_000;
 const MAX_INPUT_BYTES = 20 * 16000 * 2;
 const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
+const FALLBACK_NOTICE = "ലൈവ് വോയ്സ് ഉപയോഗപരിധി എത്തിയിരിക്കുന്നു. ഇനി സാധാരണ AI മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
+const LIVE_RETRY_MS = 60_000;
+
+export function isLiveQuotaError(error) {
+  const message = [error?.status, error?.code, error?.message, error?.reason,
+    error?.error?.code, error?.error?.status, error?.error?.message, String(error ?? "")].join(" ");
+  return /\b429\b|resource[_ ]exhausted|quota|rate[_ -]?limit|too many requests/i.test(message);
+}
+
+export function pcmToWav(pcm) {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0); header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVEfmt ", 8); header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(16000, 24); header.writeUInt32LE(32000, 28);
+  header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+  header.write("data", 36); header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+export function ttsToPcm(audio) {
+  const bytes = Buffer.from(audio.data, "base64");
+  const mime = audio.mimeType || "";
+  if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE") {
+    let formatOk = false;
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+      const size = bytes.readUInt32LE(offset + 4);
+      const start = offset + 8;
+      if (start + size > bytes.length) break;
+      const type = bytes.toString("ascii", offset, offset+4);
+      if (type === "fmt " && size >= 16) {
+        formatOk = bytes.readUInt16LE(start) === 1 && bytes.readUInt16LE(start+2) === 1 &&
+          bytes.readUInt32LE(start+4) === 24000 && bytes.readUInt16LE(start+14) === 16;
+      }
+      if (type === "data" && formatOk) return bytes.subarray(start, start + size);
+      offset = start + size + (size % 2);
+    }
+    throw new Error("Unexpected TTS WAV format.");
+  }
+  const rate = Number(mime.match(/rate=(\d+)/)?.[1] || 24000);
+  if (rate !== 24000 || !/audio\/(pcm|l16|raw)/i.test(mime)) throw new Error("Unexpected TTS audio format: " + mime);
+  return bytes;
+}
+
+function nextPacificMidnight(now = Date.now()) {
+  const day = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Los_Angeles", year:"numeric", month:"2-digit", day:"2-digit"});
+  const today = day.format(now);
+  // Midnight is 7 or 8 UTC; find the transition without assuming daylight saving.
+  let t = Math.ceil((now + 1) / 60_000) * 60_000;
+  while (day.format(t) === today) t += 60_000;
+  return t;
+}
+
 
 export function installVoice(client, { apiKey, textChannelId, liveModel = "gemini-live-1" }) {
   // One call across the bot keeps CPU, RAM, and API usage bounded on small hosts.
   let active;
+  let liveRetryAt = 0;
+  const liveKey = process.env.GEMINI_LIVE_API_KEY || apiKey;
+  const textModel = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").replace(/^models\//, "");
+  const ttsModel = (process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts").replace(/^models\//, "");
   const safeLog = (label, error) => {
     const raw = String(error?.message ?? error ?? "");
-    console.warn(label, raw.split(apiKey).join("[redacted]").slice(0, 250));
+    console.warn(label, raw.split(apiKey).join("[redacted]").split(liveKey).join("[redacted]").slice(0, 250));
   };
   const notice = (state, text) => state.textChannel.send(text).catch(() => {});
   function resetIdle(state) {
@@ -42,6 +99,9 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     state.capture = undefined;
     state.reply = [];
     state.replyBytes = 0;
+    state.lastInput = undefined;
+    state.playStream?.destroy();
+    state.playStream = undefined;
     state.consented.clear();
     try { state.player?.stop(true); } catch {}
     try { state.live?.close(); } catch {}
@@ -50,59 +110,145 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     } catch {}
     if (reason && announce) void notice(state, "Miyu voice disconnected: " + reason);
   }
-  function playback(state) {
+  function ready(state) {
+    if (state.closed) return;
     clearTimeout(state.responseTimer);
-    if (state.closed || state.phase !== "waiting") return;
-    const pcm = Buffer.concat(state.reply, state.replyBytes);
-    state.reply = [];
+    state.lastInput = undefined;
+    state.playStream = undefined;
     state.replyBytes = 0;
-    if (!pcm.length) {
-      state.phase = "ready";
-      resetIdle(state);
-      void notice(state, "Miyu did not receive an audio reply. Please try speaking again.");
-      return;
+    if (state.reconnectSoon && state.mode === "live") {
+      return end(state, "Gemini session is ending. Use /join again.");
     }
-    try {
+    state.phase = "ready";
+    resetIdle(state);
+  }
+  function pushAudio(state, pcm) {
+    if (state.closed || !pcm.length) return;
+    if (state.replyBytes + pcm.length > MAX_OUTPUT_BYTES) {
+      return end(state, "The AI response was too long. Please ask for a shorter answer.");
+    }
+    state.replyBytes += pcm.length;
+    if (!state.playStream) {
+      state.playStream = new PassThrough();
       state.phase = "playing";
-      state.player.play(createAudioResource(Readable.from([geminiToDiscord(pcm)]), {
-        inputType: StreamType.Raw,
-      }));
+      state.player.play(createAudioResource(state.playStream, { inputType: StreamType.Raw }));
+    }
+    state.playStream.write(geminiToDiscord(pcm));
+  }
+  function finishAudio(state) {
+    clearTimeout(state.responseTimer);
+    state.turnFinished = true;
+    if (state.playStream) state.playStream.end();
+    else ready(state);
+  }
+  async function generate(model, body) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type":"application/json","x-goog-api-key":apiKey},
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) throw new Error(`Gemini REST ${response.status}: ${(await response.text()).slice(0, 250)}`);
+    const data = await response.json();
+    return data.candidates?.[0]?.content?.parts?.filter(part => !part.thought) ?? [];
+  }
+  async function fallbackReply(state, pcm, userId) {
+    if (state.closed || !state.consented.has(userId)) { ready(state); return; }
+    state.phase = "waiting";
+    state.turnFinished = false;
+    state.replyBytes = 0;
+    try {
+      const parts = await generate(textModel, {
+        contents: [{role:"user",parts:[{inlineData:{mimeType:"audio/wav",data:pcmToWav(pcm).toString("base64")}},
+          {text:"Listen to the recording and reply naturally in the speaker's language, including Malayalam. Keep it to at most two short sentences."}]}],
+        systemInstruction:{parts:[{text:"You are Miyu, a helpful AI assistant. Never claim to be human."}]},
+        generationConfig:{maxOutputTokens:512, temperature:0.7},
+      });
+      if (state.closed || !state.consented.has(userId)) { ready(state); return; }
+      const reply = parts.map(part => part.text || "").join("").trim();
+      if (!reply) throw new Error("Empty text fallback reply.");
+      const speech = state.sayFallbackNotice ? FALLBACK_NOTICE + " " + reply : reply;
+      state.sayFallbackNotice = false;
+      try {
+        const audioParts = await generate(ttsModel, {
+          contents:[{role:"user",parts:[{text:speech}]}],
+          generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{voice:"Kore"}},responseFormat:{audio:{mimeType:"AUDIO_L16"}}},
+        });
+        if (state.closed || !state.consented.has(userId)) { ready(state); return; }
+        const audios = audioParts.map(part => part.inlineData).filter(audio => audio?.data && audio.mimeType?.startsWith("audio/"));
+        if (!audios.length) throw new Error("Empty TTS fallback reply.");
+        for (const audio of audios) {
+          pushAudio(state, ttsToPcm(audio));
+        }
+        finishAudio(state);
+      } catch (error) {
+        if (state.closed) return;
+        safeLog("Miyu fallback TTS failed:",error);
+        if (state.consented.has(userId)) {
+          await notice(state, "ശബ്ദമറുപടി ഇപ്പോൾ ലഭ്യമല്ല. Miyu: " + reply.slice(0, 1500));
+        }
+        ready(state);
+      }
     } catch (error) {
-      safeLog("Miyu voice playback failed:", error);
-      end(state, "Could not play audio. Check the voice dependencies.");
+      if (state.closed) return;
+      safeLog("Miyu fallback text failed:",error);
+      await notice(state, "Text API-യിലും ഇപ്പോൾ മറുപടി ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കൂ.");
+      ready(state);
     }
   }
+  function switchToFallback(state, error) {
+    if (state.closed || state.mode === "fallback") return;
+    const reason = String(error?.message ?? error?.reason ?? error ?? "");
+    liveRetryAt = /daily|per day|requests per day|RPD/i.test(reason)
+      ? nextPacificMidnight() : Date.now() + LIVE_RETRY_MS;
+    state.mode = "fallback";
+    state.reconnectSoon = false;
+    state.sayFallbackNotice = true;
+    void notice(state, FALLBACK_NOTICE);
+    clearTimeout(state.responseTimer);
+    try { state.live?.close(); } catch {}
+    state.live = undefined;
+    // Do not replay a turn whose answer has already started.
+    if (state.phase === "playing") { finishAudio(state); return; }
+    if (state.phase === "capturing" || state.phase === "connecting") return;
+    const previous = state.lastInput;
+    if (previous && state.consented.has(previous.userId)) {
+      void fallbackReply(state, previous.pcm, previous.userId);
+    } else ready(state);
+  }
+  function liveError(state, error, label) {
+    if (state.closed || state.mode !== "live") return;
+    safeLog(label, error);
+    if (isLiveQuotaError(error)) switchToFallback(state, error);
+    else end(state, "Gemini Live connection error. Use /join to retry.");
+  }
   function receiveModel(state, message) {
-    if (state.closed) return;
+    if (state.closed || state.mode !== "live") return;
+    if (message.error) return liveError(state, message.error, "Miyu Gemini Live response error:");
     if (message.goAway) {
       state.reconnectSoon = true;
       if (state.phase === "ready") end(state, "Gemini session is ending. Use /join again.");
       return;
     }
     const content = message.serverContent;
-    if (!content || state.phase !== "waiting") return;
+    if (!content || !["waiting","playing"].includes(state.phase)) return;
     if (content.interrupted) {
-      state.reply = [];
+      state.playStream?.destroy();
+      state.playStream = undefined;
+      state.phase = "waiting";
+      state.player.stop(true);
       state.replyBytes = 0;
     }
     for (const part of content.modelTurn?.parts ?? []) {
       const audio = part.inlineData;
       if (part.thought || !audio?.data || !audio.mimeType?.startsWith("audio/pcm")) continue;
       const rate = Number(audio.mimeType.match(/rate=(\d+)/)?.[1] || 24000);
-      if (rate !== 24000) {
-        end(state, "Unexpected Gemini audio format.");
-        return;
-      }
-      const chunk = Buffer.from(audio.data, "base64");
-      // Limit audio memory, and keep PCM frame boundaries intact.
-      if (state.replyBytes + chunk.length > MAX_OUTPUT_BYTES) {
-        end(state, "The AI response was too long. Please ask for a shorter answer.");
-        return;
-      }
-      state.reply.push(chunk);
-      state.replyBytes += chunk.length;
+      if (rate !== 24000) return end(state, "Unexpected Gemini audio format.");
+      pushAudio(state, Buffer.from(audio.data, "base64"));
+      if (state.closed) return;
     }
-    if (content.turnComplete) playback(state);
+    if (content.turnComplete) finishAudio(state);
   }
   function capture(state, userId) {
     if (state.closed || state.phase !== "ready" || !state.consented.has(userId)) return;
@@ -137,6 +283,12 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         state.phase = "waiting";
         state.reply = [];
         state.replyBytes = 0;
+        state.turnFinished = false;
+        state.lastInput = {pcm, userId};
+        if (state.mode === "fallback") {
+          void fallbackReply(state, pcm, userId);
+          return;
+        }
         state.live.sendRealtimeInput({ activityStart: {} });
         for (let offset = 0; offset < pcm.length; offset += 3200) {
           state.live.sendRealtimeInput({
@@ -146,13 +298,12 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         state.live.sendRealtimeInput({ activityEnd: {} });
         state.responseTimer = setTimeout(() => end(state, "Gemini audio reply timed out. Use /join to retry."), 45_000);
       } catch (error) {
-        safeLog("Miyu voice request failed:", error);
-        end(state, "Gemini voice request failed. Check the console.");
+        liveError(state, error, "Miyu voice request failed:");
       }
     }
     try {
       source = state.connection.receiver.subscribe(userId, {
-        end: { behavior: EndBehaviorType.AfterSilence, duration: 850 },
+        end: { behavior: EndBehaviorType.AfterSilence, duration: 700 },
       });
       decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
       state.capture = { userId, cancel: () => finish(false) };
@@ -190,15 +341,20 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.Speak])) {
       return respond("Miyu-ന് Voice Channel-ൽ View Channel, Connect, Speak permissions നൽകുക.");
     }
-    const state = { voiceChannel: channel, textChannel, consented: new Set([member.id]), phase: "connecting", reply: [], replyBytes: 0, closed: false };
+    const state = { voiceChannel: channel, textChannel, consented: new Set([member.id]), phase: "connecting", mode: "live", reply: [], replyBytes: 0, closed: false };
     active = state;
     try {
       // Public disclosure before receiving audio. Joining opts in only the command user.
-      await textChannel.send("Miyu AI voice is joining " + channel.name + ". /join or /listen opts in to sending your own microphone audio to Google Gemini. Other users are not listened to. Replies are audible in the call. /mute stops your input; /leave ends the call. No audio is saved by this bot.");
+      await textChannel.send("Miyu AI voice is joining " + channel.name + ". /join or /listen opts in to sending your own microphone audio to Google Gemini. Other users are not listened to. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used and a text reply may appear in this channel. /mute stops your input; /leave ends the call. No audio is saved by this bot.");
       if (state.closed) return;
+      if (Date.now() < liveRetryAt) {
+        state.mode = "fallback";
+        state.sayFallbackNotice = true;
+        await notice(state, FALLBACK_NOTICE);
+      } else {
       const { GoogleGenAI, Modality } = await import("@google/genai");
       if (state.closed) return;
-      const ai = new GoogleGenAI({ apiKey, vertexai: false, httpOptions: { apiVersion: "v1beta" } });
+      const ai = new GoogleGenAI({ apiKey: liveKey, vertexai: false, httpOptions: { apiVersion: "v1beta" } });
       const modelName = liveModel.replace(/^models\//, "");
       console.log("Miyu connecting to Gemini Live:", modelName);
       const connecting = ai.live.connect({
@@ -211,19 +367,25 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         },
         callbacks: {
           onmessage: msg => { try { receiveModel(state, msg); } catch (error) { safeLog("Miyu voice response failed:", error); end(state, "Invalid Gemini voice response."); } },
-          onerror: error => { if (!state.closed) { safeLog("Miyu Gemini Live error:", error); end(state, "Gemini Live connection error. Check API access and console."); } },
-          onclose: event => { if (!state.closed) { safeLog("Miyu Gemini Live closed:", String(event?.code ?? "") + " " + String(event?.reason ?? "")); end(state, "Gemini Live session closed. Use /join to retry."); } },
+          onerror: error => liveError(state, error, "Miyu Gemini Live error:"),
+          onclose: event => liveError(state, event, "Miyu Gemini Live closed:"),
         },
       });
       let timer;
       try {
         // Close a connection that completes after a timeout/cancel.
-        void connecting.then(session => { if (state.closed) session.close(); }).catch(() => {});
+        void connecting.then(session => { if (state.closed || state.mode === "fallback") session.close(); }).catch(() => {});
         state.live = await Promise.race([connecting, new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error("Gemini Live connection timed out")), 20_000);
         })]);
+      } catch (error) {
+        if (state.mode !== "fallback" && !isLiveQuotaError(error)) throw error;
+        switchToFallback(state, error);
       } finally { clearTimeout(timer); }
-      if (state.closed) { state.live.close(); return; }
+      if (state.closed) { state.live?.close(); return; }
+      if (state.mode === "fallback") { state.live?.close(); state.live = undefined; }
+      }
+
       state.connection = joinVoiceChannel({
         channelId: channel.id, guildId: channel.guild.id,
         adapterCreator: channel.guild.voiceAdapterCreator, selfDeaf: false, selfMute: false,
@@ -234,13 +396,12 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       await entersState(state.connection, VoiceConnectionStatus.Ready, 20_000);
       if (state.closed) return;
       if (member.voice.channelId !== channel.id) { end(state, "The initiating user left the voice channel."); return; }
-      state.player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Stop } });
+      state.player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Stop, maxMissedFrames: 250 } });
       state.player.on("error", error => { safeLog("Miyu audio player failed:", error); end(state, "Audio playback failed."); });
       state.player.on(AudioPlayerStatus.Idle, () => {
         if (state.closed || state.phase !== "playing") return;
-        if (state.reconnectSoon) return end(state, "Gemini session is ending. Use /join again.");
-        state.phase = "ready";
-        resetIdle(state);
+        if (!state.turnFinished) return end(state, "Audio stream stalled. Use /join to retry.");
+        ready(state);
       });
       state.connection.subscribe(state.player);
       await respond("Miyu is listening to you now. മലയാളത്തിൽ സംസാരിക്കാം. മറ്റുള്ളവർ /listen ഉപയോഗിക്കുക. /mute, /leave to stop.");
@@ -336,3 +497,4 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     },
   };
 }
+
