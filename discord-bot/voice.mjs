@@ -99,24 +99,30 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     const stopped = state.closed;
     const status = stopped ? "Disconnected" : state.phase === "playing" ? "Speaking" :
       state.phase === "waiting" ? "Thinking" : state.captures.size ? "Listening" :
-      state.consented.size ? "Ready" : "Muted • connected";
-    const button = (name, label, style) => ({
+      state.consented.size ? "Ready" : "Muted · connected";
+    const avatar = client.user?.displayAvatarURL({ extension: "png", size: 128 });
+    const button = (name, label, style, emoji) => ({
       type: 2, custom_id: PANEL_PREFIX + state.panelId + ":" + name,
-      label, style, disabled: stopped,
+      label, style, emoji: { name: emoji }, disabled: stopped,
     });
     return {
       embeds: [{
-        title: "MIYU • VOICE CONTROL",
-        description: stopped ? "Voice session ended. Use /join to start a new call." :
-          "Press **Unmute / Listen** to send your own microphone audio and display name to Google Gemini. **Mute** stops only your input and keeps Miyu connected. Replies are heard by everyone in the call.",
-        color: stopped ? 0x69707d : 0x8057e8,
-        fields: [{ name: "Status", value: status, inline: true },
-          { name: "Enabled listeners", value: String(state.consented.size), inline: true },
-          { name: "Queued turns", value: String(state.pendingTurns.length), inline: true }],
+        author: { name: "MIYU AI" },
+        title: "Voice Control",
+        description: stopped ? "This session has ended. Use `/join` to reconnect." :
+          "**Unmute / Listen** shares your microphone audio and display name with Google Gemini. **Mute** pauses only your input. Everyone in the call hears Miyu’s replies.",
+        color: stopped ? 0x656575 : 0x8b5cf6,
+        ...(avatar ? { thumbnail: { url: avatar } } : {}),
+        fields: [
+          { name: "Session", value: status, inline: true },
+          { name: "Listeners", value: String(state.consented.size), inline: true },
+          { name: "Queued", value: String(state.pendingTurns.length), inline: true },
+        ],
       }],
       components: [{ type: 1, components: [
-        button("listen", "🎙️ Unmute / Listen", 3), button("mute", "🔇 Mute", 2),
-        button("leave", "Disconnect", 4),
+        button("listen", "Unmute / Listen", 1, "🎙️"),
+        button("mute", "Mute", 2, "🔇"),
+        button("leave", "Disconnect", 4, "📴"),
       ] }],
       allowedMentions: { parse: [] },
     };
