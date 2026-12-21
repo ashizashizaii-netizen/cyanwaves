@@ -1,4 +1,4 @@
-import { PassThrough } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { MIYU_VOICE_INSTRUCTION, MIYU_FALLBACK_INSTRUCTION, MIYU_TTS_STYLE } from "./knowledge.mjs";
 import { ChannelType, Events, PermissionsBitField } from "discord.js";
@@ -26,6 +26,53 @@ const PANEL_PREFIX = "miyu:voice:";
 const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
 const FALLBACK_NOTICE = "ലൈവ് വോയ്സ് ഉപയോഗപരിധി എത്തിയിരിക്കുന്നു. ഇനി സാധാരണ AI മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_RETRY_MS = 60_000;
+const CONTINUATION_MS = 2400;
+const VOICE_CONFIRM_MS = 160;
+const CUE_FIRST_MS = 800;
+const CUE_REPEAT_MS = 1400;
+
+// Short, quiet synthetic tick: 40 ms stereo PCM at 48 kHz.
+export function thinkingTickPcm() {
+  const frames = 1920;
+  const pcm = Buffer.alloc(frames * 4);
+  for (let i = 0; i < frames; i++) {
+    const t = i / frames;
+    const envelope = Math.sin(Math.PI * t) ** 2 * Math.exp(-4 * t);
+    const sample = Math.round(2200 * envelope * Math.sin(2 * Math.PI * 840 * i / 48000));
+    pcm.writeInt16LE(sample, i * 4);
+    pcm.writeInt16LE(sample, i * 4 + 2);
+  }
+  return pcm;
+}
+
+// Require decoded voice energy before interrupting a current reply.
+export function hasVoiceEnergy(pcm) {
+  const n = Math.floor(pcm.length / 2);
+  if (!n) return false;
+  let sum = 0;
+  for (let i = 0; i < n; i++) { const s = pcm.readInt16LE(i * 2); sum += s * s; }
+  return Math.sqrt(sum / n) >= 220;
+}
+
+export function mergeVoiceTurns(previous, next) {
+  if (!previous || previous.userId !== next.userId ||
+      !Number.isFinite(previous.finishedAt) || !Number.isFinite(next.startedAt) ||
+      next.startedAt - previous.finishedAt > CONTINUATION_MS ||
+      previous.pcm.length + next.pcm.length + 3200 > MAX_INPUT_BYTES) return undefined;
+  return { ...next, startedAt: previous.startedAt,
+    pcm: Buffer.concat([previous.pcm, Buffer.alloc(3200), next.pcm]) };
+}
+
+export function enqueueVoiceTurn(queue, turn) {
+  const merged = mergeVoiceTurns(queue.at(-1), turn);
+  if (merged) queue[queue.length - 1] = merged;
+  else queue.push(turn);
+}
+
+export function canInterruptOwnTurn(state, userId) {
+  return ["waiting", "playing"].includes(state.phase) &&
+    state.lastInput?.userId === userId && canReply(state, state.lastInput);
+}
 
 export function isLiveQuotaError(error) {
   const message = [error?.status, error?.code, error?.message, error?.reason,
@@ -98,7 +145,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   function panelPayload(state) {
     const stopped = state.closed;
     const status = stopped ? "Disconnected" : state.phase === "playing" ? "Speaking" :
-      state.phase === "waiting" ? "Thinking" : state.captures.size ? "Listening" :
+      state.captures.size ? "Listening" : state.phase === "waiting" ? "Thinking" :
       state.consented.size ? "Ready" : "Muted · connected";
     const avatar = client.user?.displayAvatarURL({ extension: "png", size: 128 });
     const button = (name, label, style, emoji) => ({
@@ -144,6 +191,34 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       safeLog("Miyu voice panel failed:", error);
     }
   }
+  const tickPcm = thinkingTickPcm();
+  function stopThinkingCue(state) {
+    clearTimeout(state.cueTimer);
+    state.cueTimer = undefined;
+    if (state.cuePlaying) {
+      state.cuePlaying = false;
+      state.player?.stop(true);
+    }
+  }
+  function startThinkingCue(state) {
+    if (state.closed || state.cueTimer || state.phase !== "waiting" || !canReply(state, state.lastInput)) return;
+    const tick = () => {
+      state.cueTimer = undefined;
+      if (state.closed || state.phase !== "waiting" || !canReply(state, state.lastInput)) return;
+      if (!state.captures.size && !state.cuePlaying) {
+        try {
+          state.cuePlaying = true;
+          state.player.play(createAudioResource(Readable.from([tickPcm]), { inputType: StreamType.Raw }));
+        } catch (error) {
+          state.cuePlaying = false;
+          safeLog("Miyu waiting cue failed:", error);
+          return;
+        }
+      }
+      state.cueTimer = setTimeout(tick, CUE_REPEAT_MS);
+    };
+    state.cueTimer = setTimeout(tick, CUE_FIRST_MS);
+  }
   function resetIdle(state) {
     clearTimeout(state.idleTimer);
     // A deliberate pause by all listeners is not inactivity. Keep the existing hard session cap.
@@ -152,6 +227,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   function end(state, reason = "", announce = true) {
     if (!state || state.closed) return;
     state.closed = true;
+    stopThinkingCue(state);
     if (active === state) active = undefined;
     clearTimeout(state.idleTimer);
     clearTimeout(state.sessionTimer);
@@ -179,6 +255,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   }
   function ready(state) {
     if (state.closed) return;
+    stopThinkingCue(state);
     clearTimeout(state.responseTimer);
     state.lastInput = undefined;
     state.playStream = undefined;
@@ -198,6 +275,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     state.replyBytes += pcm.length;
     if (!state.playStream) {
+      stopThinkingCue(state);
       state.playStream = new PassThrough();
       state.phase = "playing";
       refreshPanel(state);
@@ -348,6 +426,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     state.lastInput = turn;
     resetIdle(state);
     refreshPanel(state);
+    startThinkingCue(state);
     if (state.mode === "fallback") {
       void fallbackReply(state, turn);
       return;
@@ -359,19 +438,33 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       liveError(state, error, "Miyu voice request failed:");
     }
   }
+  function stopCancelledReply(state, cancelled) {
+    if (!cancelled || state.lastInput !== cancelled) return;
+    // Drain old Live events silently through turnComplete before starting a new
+    // request. Fallback HTTP work can be aborted immediately.
+    const complete = state.mode === "fallback" || state.turnFinished;
+    state.phase = "waiting";
+    stopThinkingCue(state);
+    state.playStream?.destroy();
+    state.playStream = undefined;
+    state.player?.stop(true);
+    state.replyBytes = 0;
+    if (complete) ready(state);
+  }
+
+  function interruptOwnReply(state, userId) {
+    if (!canInterruptOwnTurn(state, userId)) return undefined;
+    const turn = state.lastInput;
+    const carry = state.phase === "waiting" && !state.replyBytes ? turn : undefined;
+    turn.cancelled = true;
+    turn.abort?.abort();
+    stopCancelledReply(state, turn);
+    return carry;
+  }
+
   function revokeVoice(state, userId) {
     const cancelled = revokeSpeaker(state, userId);
-    if (cancelled && state.lastInput === cancelled) {
-      // Stop this reply, not the call. Suppress stale model events after a quick unmute.
-      const complete = state.mode === "fallback" || state.turnFinished;
-      state.phase = "waiting"; // prevents the player's Idle listener from ending the call
-      state.playStream?.destroy();
-      state.playStream = undefined;
-      state.player?.stop(true);
-      state.replyBytes = 0;
-      if (complete) ready(state);
-      // Live turns still generating are drained silently through turnComplete.
-    }
+    stopCancelledReply(state, cancelled);
     if (!state.consented.size) clearTimeout(state.idleTimer);
     refreshPanel(state);
   }
@@ -388,6 +481,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     let source, decoder;
     const parts = [];
     let length = 0;
+    let voicedMs = 0, confirmed = false, carry;
+    const startedAt = Date.now();
     let finished = false;
     let timer;
     const cleanup = () => {
@@ -402,12 +497,14 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       finished = true;
       cleanup();
       if (state.closed) return;
-      if (send && length >= 8000 && isEligible(state, userId)) {
-        state.pendingTurns.push({ pcm: Buffer.concat(parts, length), userId });
+      if (send && length >= 5120 && voicedMs >= 60 && isEligible(state, userId)) {
+        const next = { pcm: Buffer.concat(parts, length), userId, startedAt, finishedAt: Date.now() };
+        enqueueVoiceTurn(state.pendingTurns, mergeVoiceTurns(carry, next) ?? next);
         resetIdle(state);
       }
       refreshPanel(state);
       drainTurns(state);
+      startThinkingCue(state);
     }
     try {
       source = state.connection.receiver.subscribe(userId, {
@@ -421,6 +518,14 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       decoder.on("data", chunk => {
         if (finished) return;
         const pcm = discordToGemini(chunk);
+        if (hasVoiceEnergy(pcm)) {
+          voicedMs += pcm.length / 32;
+          if (!confirmed && voicedMs >= VOICE_CONFIRM_MS) {
+            confirmed = true;
+            stopThinkingCue(state);
+            carry = interruptOwnReply(state, userId);
+          }
+        }
         const remaining = MAX_INPUT_BYTES - length;
         const part = pcm.subarray(0, remaining);
         parts.push(part);
@@ -509,8 +614,17 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       if (state.closed) return;
       if (member.voice.channelId !== channel.id) { end(state, "The initiating user left the voice channel."); return; }
       state.player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Stop, maxMissedFrames: 250 } });
-      state.player.on("error", error => { safeLog("Miyu audio player failed:", error); end(state, "Audio playback failed."); });
+      state.player.on("error", error => {
+        if (state.cuePlaying && state.phase === "waiting") {
+          state.cuePlaying = false;
+          stopThinkingCue(state);
+          safeLog("Miyu waiting cue failed:", error);
+          return;
+        }
+        safeLog("Miyu audio player failed:", error); end(state, "Audio playback failed.");
+      });
       state.player.on(AudioPlayerStatus.Idle, () => {
+        if (state.cuePlaying) { state.cuePlaying = false; return; }
         if (state.closed || state.phase !== "playing") return;
         if (!state.turnFinished) return end(state, "Audio stream stalled. Use /join to retry.");
         ready(state);
