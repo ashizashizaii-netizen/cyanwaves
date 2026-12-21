@@ -9,11 +9,13 @@ import {
 } from "@discordjs/voice";
 import prism from "prism-media";
 import { discordToGemini, geminiToDiscord } from "./voice-audio.mjs";
+import { speakerName, speakerContext, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
 
 const commands = {
   join: "Join your voice channel and opt in to sending your voice to Gemini.",
   listen: "Allow Miyu to send your voice to Gemini in this call.",
   mute: "Stop Miyu from listening to your voice.",
+  unmute: "Allow Miyu to listen to your voice again.",
   leave: "Disconnect Miyu and end this AI voice conversation.",
 };
 const IDLE_MS = 90_000;
@@ -96,7 +98,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   function panelPayload(state) {
     const stopped = state.closed;
     const status = stopped ? "Disconnected" : state.phase === "playing" ? "Speaking" :
-      state.phase === "waiting" ? "Thinking" : state.captures.size ? "Listening" : "Ready";
+      state.phase === "waiting" ? "Thinking" : state.captures.size ? "Listening" :
+      state.consented.size ? "Ready" : "Muted • connected";
     const button = (name, label, style) => ({
       type: 2, custom_id: PANEL_PREFIX + state.panelId + ":" + name,
       label, style, disabled: stopped,
@@ -105,14 +108,14 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       embeds: [{
         title: "MIYU • VOICE CONTROL",
         description: stopped ? "Voice session ended. Use /join to start a new call." :
-          "Press **Listen** to send your own microphone audio to Google Gemini. **Mute** stops your input, not other members. Replies are heard by everyone in the call.",
+          "Press **Unmute / Listen** to send your own microphone audio and display name to Google Gemini. **Mute** stops only your input and keeps Miyu connected. Replies are heard by everyone in the call.",
         color: stopped ? 0x69707d : 0x8057e8,
         fields: [{ name: "Status", value: status, inline: true },
           { name: "Enabled listeners", value: String(state.consented.size), inline: true },
           { name: "Queued turns", value: String(state.pendingTurns.length), inline: true }],
       }],
       components: [{ type: 1, components: [
-        button("listen", "🎙️ Listen", 3), button("mute", "🔇 Mute", 2),
+        button("listen", "🎙️ Unmute / Listen", 3), button("mute", "🔇 Mute", 2),
         button("leave", "Disconnect", 4),
       ] }],
       allowedMentions: { parse: [] },
@@ -137,7 +140,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   }
   function resetIdle(state) {
     clearTimeout(state.idleTimer);
-    state.idleTimer = setTimeout(() => end(state, "90 seconds of inactivity. Use /join to talk again."), IDLE_MS);
+    // A deliberate pause by all listeners is not inactivity. Keep the existing hard session cap.
+    if (state.consented.size) state.idleTimer = setTimeout(() => end(state, "90 seconds of inactivity. Use /join to talk again."), IDLE_MS);
   }
   function end(state, reason = "", announce = true) {
     if (!state || state.closed) return;
@@ -153,6 +157,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     state.pendingTurns.length = 0;
     state.reply = [];
     state.replyBytes = 0;
+    state.lastInput?.abort?.abort();
     state.lastInput = undefined;
     state.playStream?.destroy();
     state.playStream = undefined;
@@ -200,31 +205,35 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (state.playStream) state.playStream.end();
     else ready(state);
   }
-  async function generate(model, body) {
+  async function generate(model, body, signal) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const response = await fetch(url, {
       method: "POST",
       headers: {"Content-Type":"application/json","x-goog-api-key":apiKey},
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(45_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000),
     });
     if (!response.ok) throw new Error(`Gemini REST ${response.status}: ${(await response.text()).slice(0, 250)}`);
     const data = await response.json();
     return data.candidates?.[0]?.content?.parts?.filter(part => !part.thought) ?? [];
   }
-  async function fallbackReply(state, pcm, userId) {
-    if (state.closed || !state.consented.has(userId)) { ready(state); return; }
+  async function fallbackReply(state, turn) {
+    if (!canReply(state, turn)) return;
+    const { pcm, userId, displayName } = turn;
+    turn.abort = new AbortController();
+    const signal = turn.abort.signal;
     state.phase = "waiting";
     state.turnFinished = false;
     state.replyBytes = 0;
     try {
       const parts = await generate(textModel, {
-        contents: [{role:"user",parts:[{inlineData:{mimeType:"audio/wav",data:pcmToWav(pcm).toString("base64")}},
-          {text:"Listen to the recording and reply naturally in the speaker's language, including Malayalam. Keep it to at most two short sentences."}]}],
+        contents: [{role:"user",parts:[
+          {text:speakerContext(displayName) + " Listen to the recording and reply naturally in the speaker's language, including Malayalam. Keep it to at most two short sentences."},
+          {inlineData:{mimeType:"audio/wav",data:pcmToWav(pcm).toString("base64")}}]}],
         systemInstruction:{parts:[{text:MIYU_FALLBACK_INSTRUCTION}]},
         generationConfig:{maxOutputTokens:512, temperature:0.7},
-      });
-      if (state.closed || !state.consented.has(userId)) { ready(state); return; }
+      }, signal);
+      if (!canReply(state, turn)) return;
       const reply = parts.map(part => part.text || "").join("").trim();
       if (!reply) throw new Error("Empty text fallback reply.");
       const speech = state.sayFallbackNotice ? FALLBACK_NOTICE + " " + reply : reply;
@@ -233,27 +242,23 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         const audioParts = await generate(ttsModel, {
           contents:[{role:"user",parts:[{text:speech,speechMetadata:{style:MIYU_TTS_STYLE}}]}],
           generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{voice:"Kore"}},responseFormat:{audio:{mimeType:"AUDIO_L16"}}},
-        });
-        if (state.closed || !state.consented.has(userId)) { ready(state); return; }
+        }, signal);
+        if (!canReply(state, turn)) return;
         const audios = audioParts.map(part => part.inlineData).filter(audio => audio?.data && audio.mimeType?.startsWith("audio/"));
         if (!audios.length) throw new Error("Empty TTS fallback reply.");
-        for (const audio of audios) {
-          pushAudio(state, ttsToPcm(audio));
-        }
+        for (const audio of audios) pushAudio(state, ttsToPcm(audio));
         finishAudio(state);
       } catch (error) {
-        if (state.closed) return;
+        if (!canReply(state, turn)) return;
         safeLog("Miyu fallback TTS failed:",error);
-        if (state.consented.has(userId)) {
-          await notice(state, "ശബ്ദമറുപടി ഇപ്പോൾ ലഭ്യമല്ല. Miyu: " + reply.slice(0, 1500));
-        }
-        ready(state);
+        await notice(state, "ശബ്ദമറുപടി ഇപ്പോൾ ലഭ്യമല്ല. Miyu: " + reply.slice(0, 1500));
+        if (canReply(state, turn)) ready(state);
       }
     } catch (error) {
-      if (state.closed) return;
+      if (!canReply(state, turn)) return;
       safeLog("Miyu fallback text failed:",error);
       await notice(state, "Text API-യിലും ഇപ്പോൾ മറുപടി ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കൂ.");
-      ready(state);
+      if (canReply(state, turn)) ready(state);
     }
   }
   function switchToFallback(state, error) {
@@ -273,8 +278,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (state.phase === "playing") { finishAudio(state); return; }
     if (state.phase === "connecting") return;
     const previous = state.lastInput;
-    if (previous && state.consented.has(previous.userId)) {
-      void fallbackReply(state, previous.pcm, previous.userId);
+    if (previous && canReply(state, previous)) {
+      void fallbackReply(state, previous);
     } else ready(state);
   }
   function liveError(state, error, label) {
@@ -293,6 +298,11 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     const content = message.serverContent;
     if (!content || !["waiting","playing"].includes(state.phase)) return;
+    // A muted speaker's in-flight Live response must be drained silently.
+    if (!canReply(state, state.lastInput)) {
+      if (content.turnComplete) ready(state);
+      return;
+    }
     if (content.interrupted) {
       state.playStream?.destroy();
       state.playStream = undefined;
@@ -324,6 +334,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     refreshPanel(state);
     if (!turn) return;
     const { pcm, userId } = turn;
+    turn.displayName = speakerName(state.voiceChannel, userId);
     state.phase = "waiting";
     state.reply = [];
     state.replyBytes = 0;
@@ -332,27 +343,30 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     resetIdle(state);
     refreshPanel(state);
     if (state.mode === "fallback") {
-      void fallbackReply(state, pcm, userId);
+      void fallbackReply(state, turn);
       return;
     }
     try {
-      state.live.sendRealtimeInput({ activityStart: {} });
-      for (let offset = 0; offset < pcm.length; offset += 3200) {
-        state.live.sendRealtimeInput({
-          audio: { data: pcm.subarray(offset, offset + 3200).toString("base64"), mimeType: "audio/pcm;rate=16000" },
-        });
-      }
-      state.live.sendRealtimeInput({ activityEnd: {} });
+      sendNamedVoiceTurn(state.live, pcm, turn.displayName);
       state.responseTimer = setTimeout(() => end(state, "Gemini audio reply timed out. Use /join to retry."), 45_000);
     } catch (error) {
       liveError(state, error, "Miyu voice request failed:");
     }
   }
   function revokeVoice(state, userId) {
-    state.consented.delete(userId);
-    state.captures.get(userId)?.cancel();
-    // Audio already sent cannot be recalled; unsent audio is discarded immediately.
-    state.pendingTurns = state.pendingTurns.filter(turn => turn.userId !== userId);
+    const cancelled = revokeSpeaker(state, userId);
+    if (cancelled && state.lastInput === cancelled) {
+      // Stop this reply, not the call. Suppress stale model events after a quick unmute.
+      const complete = state.mode === "fallback" || state.turnFinished;
+      state.phase = "waiting"; // prevents the player's Idle listener from ending the call
+      state.playStream?.destroy();
+      state.playStream = undefined;
+      state.player?.stop(true);
+      state.replyBytes = 0;
+      if (complete) ready(state);
+      // Live turns still generating are drained silently through turnComplete.
+    }
+    if (!state.consented.size) clearTimeout(state.idleTimer);
     refreshPanel(state);
   }
   function capture(state, userId) {
@@ -434,7 +448,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     active = state;
     try {
       // Public disclosure before receiving audio. Joining opts in only the command user.
-      await channel.send({content: "Miyu AI voice is joining. /join or /listen opts in to sending your own microphone audio to Google Gemini. Other users are not listened to. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used and a text reply may appear in this voice channel chat. /mute stops your input; /leave ends the call. No audio is saved by this bot.", allowedMentions: {parse: []}});
+      await channel.send({content: "Miyu AI voice is joining. /join, /listen or /unmute opts in to sending your own microphone audio and display name to Google Gemini. Other users are not listened to. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used and a text reply may appear in this voice channel chat. /mute stops your own input without disconnecting Miyu; /leave ends the call. No audio is saved by this bot.", allowedMentions: {parse: []}});
       void logger.info("Voice session requested");
       if (state.closed) return;
       if (Date.now() < liveRetryAt) {
@@ -523,16 +537,15 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (name === "mute") {
       revokeVoice(state, member.id);
       void logger.info("Voice input disabled");
-      if (!state.consented.size) end(state, "Everyone stopped voice input.");
-      return respond("Miyu ഇനി നിങ്ങളുടെ microphone audio സ്വീകരിക്കില്ല.");
+      return respond("Miyu ഇനി നിങ്ങളുടെ microphone audio സ്വീകരിക്കില്ല. Unmute / Listen അമർത്തുമ്പോൾ വീണ്ടും സംസാരിക്കാം. Miyu call-ൽ തുടരും.");
     }
-    if (name === "listen") {
+    if (name === "listen" || name === "unmute") {
       if (state.phase === "connecting") return respond("Miyu is connecting. Please try /listen again once ready.");
       state.consented.add(member.id);
       refreshPanel(state);
       void logger.info("Voice input enabled");
       resetIdle(state);
-      return respond("നിങ്ങളുടെ ശബ്ദം Google Gemini-യിലേക്ക് അയയ്ക്കാൻ നിങ്ങൾ അനുവദിച്ചു. /mute ഉപയോഗിച്ച് നിർത്താം.");
+      return respond("നിങ്ങളുടെ ശബ്ദവും Display Name-ഉം Google Gemini-യിലേക്ക് അയയ്ക്കാൻ നിങ്ങൾ അനുവദിച്ചു. /mute ഉപയോഗിച്ച് നിർത്താം.");
     }
   }
 
@@ -542,7 +555,9 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (!state || oldState.channelId !== state.voiceChannel.id || newState.channelId === oldState.channelId) return;
     if (oldState.id === client.user.id) return end(state, "Bot moved or disconnected.");
     revokeVoice(state, oldState.id);
-    if (!state.consented.size) end(state, "No opted-in speaker remains.");
+    if (!state.voiceChannel.members.some(member => !member.user.bot && member.id !== oldState.id)) {
+      end(state, "No human participants remain.");
+    }
   });
 
   // Slash commands can stay in Miyu Chat (ephemeral responses) or be run in
@@ -591,7 +606,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       console.log("Miyu voice commands registered");
       void logger.info("Voice commands registered");
     } catch (error) {
-      safeLog("Miyu voice slash registration failed (use !join, !listen, !mute, !leave):", error);
+      safeLog("Miyu voice slash registration failed (use !join, !listen, !mute, !unmute, !leave):", error);
     }
   }
   if (client.isReady()) void register();
@@ -599,7 +614,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
 
   return {
     async onMessage(message) {
-      const match = /^!(join|listen|mute|leave)$/i.exec(message.content.trim());
+      const match = /^!(join|listen|mute|unmute|leave)$/i.exec(message.content.trim());
       if (!match || !allowedChannel(message.channelId, message.guildId, message.member)) return false;
       try {
         await handle(match[1].toLowerCase(), message.member, text => message.reply(text), message.channel);
@@ -611,4 +626,5 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     },
   };
 }
+
 

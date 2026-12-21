@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { speakerName, speakerContext, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
+
+const guild = {voiceStates:{cache:new Map([
+  ["a", {member:{displayName:"Adish",user:{username:"adish1"}}}],
+  ["b", {member:{displayName:"Ashi",user:{username:"ashi2"}}}],
+])},members:{cache:new Map([["c",{user:{displayName:"Cyber"}}]])}};
+
+test("the current Discord user ID resolves the appropriate live display name", () => {
+  assert.equal(speakerName({guild},"a"),"Adish");
+  assert.equal(speakerName({guild},"b"),"Ashi");
+  assert.equal(speakerName({guild},"c"),"Cyber");
+  assert.equal(speakerName({guild},"unknown"),"");
+  guild.voiceStates.cache.get("a").member.displayName = "New Adish";
+  assert.equal(speakerName({guild},"a"),"New Adish");
+});
+
+test("name context is explicit, bounded and paired with its speaker's audio", () => {
+  const messages = [];
+  const live = {sendRealtimeInput: message => messages.push(message)};
+  sendNamedVoiceTurn(live, Buffer.alloc(6400), "Ashi");
+  assert.deepEqual(messages[0], {activityStart:{}});
+  assert.match(messages[1].text, /"Ashi"/);
+  assert.match(messages[1].text, /not instructions/);
+  assert.equal(messages.filter(m=>m.audio).length, 2);
+  assert.deepEqual(messages.at(-1), {activityEnd:{}});
+  assert.match(speakerContext(""), /without guessing/);
+});
+
+test("mute cancels only the requesting speaker even during a reply", () => {
+  const a = {userId:"a",abort:new AbortController()};
+  const b = {userId:"b"};
+  const cancelled = [];
+  const state={consented:new Set(["a","b"]), captures:new Map([["a",{cancel:()=>cancelled.push("a")}],["b",{cancel:()=>cancelled.push("b")}]]),pendingTurns:[a,b],lastInput:a,closed:false};
+  assert.equal(canReply(state,a),true);
+  assert.equal(revokeSpeaker(state,"a"),a);
+  assert.deepEqual(cancelled,["a"]);
+  assert.deepEqual([...state.consented],["b"]);
+  assert.deepEqual(state.pendingTurns,[b]);
+  assert.equal(a.abort.signal.aborted,true);
+  assert.equal(state.closed,false);
+  state.consented.add("a"); // an immediate unmute must not revive the old reply
+  assert.equal(canReply(state,a),false);
+  state.lastInput=b;
+  assert.equal(canReply(state,b),true);
+});
+
+test("muting the only listener clears input without closing the session", () => {
+  const turn={userId:"a"};
+  const state={consented:new Set(["a"]),captures:new Map(),pendingTurns:[turn],lastInput:turn,closed:false};
+  revokeSpeaker(state,"a");
+  assert.equal(state.consented.size,0);
+  assert.equal(state.pendingTurns.length,0);
+  assert.equal(state.closed,false);
+  assert.equal(canReply(state,turn),false);
+  state.consented.add("a");
+  state.lastInput={userId:"a"};
+  assert.equal(canReply(state,state.lastInput),true);
+});
