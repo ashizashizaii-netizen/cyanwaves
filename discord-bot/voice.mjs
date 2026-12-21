@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import { randomUUID } from "node:crypto";
 import { MIYU_VOICE_INSTRUCTION, MIYU_FALLBACK_INSTRUCTION, MIYU_TTS_STYLE } from "./knowledge.mjs";
 import { ChannelType, Events, PermissionsBitField } from "discord.js";
 import {
@@ -18,6 +19,8 @@ const commands = {
 const IDLE_MS = 90_000;
 const SESSION_MS = 8 * 60_000;
 const MAX_INPUT_BYTES = 20 * 16000 * 2;
+const MAX_BUFFERED_TURNS = 6;
+const PANEL_PREFIX = "miyu:voice:";
 const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
 const FALLBACK_NOTICE = "ലൈവ് വോയ്സ് ഉപയോഗപരിധി എത്തിയിരിക്കുന്നു. ഇനി സാധാരണ AI മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_RETRY_MS = 60_000;
@@ -90,6 +93,48 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   // AI text reply stay in the voice channel's own text chat, not Miyu Chat or Logs.
   const notice = (state, text) => state.voiceChannel.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
 
+  function panelPayload(state) {
+    const stopped = state.closed;
+    const status = stopped ? "Disconnected" : state.phase === "playing" ? "Speaking" :
+      state.phase === "waiting" ? "Thinking" : state.captures.size ? "Listening" : "Ready";
+    const button = (name, label, style) => ({
+      type: 2, custom_id: PANEL_PREFIX + state.panelId + ":" + name,
+      label, style, disabled: stopped,
+    });
+    return {
+      embeds: [{
+        title: "MIYU • VOICE CONTROL",
+        description: stopped ? "Voice session ended. Use /join to start a new call." :
+          "Press **Listen** to send your own microphone audio to Google Gemini. **Mute** stops your input, not other members. Replies are heard by everyone in the call.",
+        color: stopped ? 0x69707d : 0x8057e8,
+        fields: [{ name: "Status", value: status, inline: true },
+          { name: "Enabled listeners", value: String(state.consented.size), inline: true },
+          { name: "Queued turns", value: String(state.pendingTurns.length), inline: true }],
+      }],
+      components: [{ type: 1, components: [
+        button("listen", "🎙️ Listen", 3), button("mute", "🔇 Mute", 2),
+        button("leave", "Disconnect", 4),
+      ] }],
+      allowedMentions: { parse: [] },
+    };
+  }
+  function refreshPanel(state) {
+    if (!state.panel || state.panelTimer || state.closed) return;
+    state.panelTimer = setTimeout(() => {
+      state.panelTimer = undefined;
+      if (!state.closed) void state.panel.edit(panelPayload(state)).catch(() => {});
+    }, 1000);
+  }
+  async function showPanel(state, channel) {
+    if (!channel || typeof channel.send !== "function" || state.closed) return;
+    try {
+      state.panel = await channel.send(panelPayload(state));
+      if (state.closed) await state.panel.edit(panelPayload(state));
+      else refreshPanel(state);
+    } catch (error) {
+      safeLog("Miyu voice panel failed:", error);
+    }
+  }
   function resetIdle(state) {
     clearTimeout(state.idleTimer);
     state.idleTimer = setTimeout(() => end(state, "90 seconds of inactivity. Use /join to talk again."), IDLE_MS);
@@ -101,14 +146,18 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     clearTimeout(state.idleTimer);
     clearTimeout(state.sessionTimer);
     clearTimeout(state.responseTimer);
-    state.capture?.cancel();
-    state.capture = undefined;
+    clearTimeout(state.panelTimer);
+    state.panelTimer = undefined;
+    for (const capture of state.captures.values()) capture.cancel();
+    state.captures.clear();
+    state.pendingTurns.length = 0;
     state.reply = [];
     state.replyBytes = 0;
     state.lastInput = undefined;
     state.playStream?.destroy();
     state.playStream = undefined;
     state.consented.clear();
+    if (state.panel) void state.panel.edit(panelPayload(state)).catch(() => {});
     try { state.player?.stop(true); } catch {}
     try { state.live?.close(); } catch {}
     try {
@@ -128,6 +177,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     state.phase = "ready";
     resetIdle(state);
+    refreshPanel(state);
+    drainTurns(state);
   }
   function pushAudio(state, pcm) {
     if (state.closed || !pcm.length) return;
@@ -138,6 +189,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (!state.playStream) {
       state.playStream = new PassThrough();
       state.phase = "playing";
+      refreshPanel(state);
       state.player.play(createAudioResource(state.playStream, { inputType: StreamType.Raw }));
     }
     state.playStream.write(geminiToDiscord(pcm));
@@ -219,7 +271,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     state.live = undefined;
     // Do not replay a turn whose answer has already started.
     if (state.phase === "playing") { finishAudio(state); return; }
-    if (state.phase === "capturing" || state.phase === "connecting") return;
+    if (state.phase === "connecting") return;
     const previous = state.lastInput;
     if (previous && state.consented.has(previous.userId)) {
       void fallbackReply(state, previous.pcm, previous.userId);
@@ -258,10 +310,60 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     if (content.turnComplete) finishAudio(state);
   }
+  function isEligible(state, userId) {
+    return state.consented.has(userId) &&
+      state.voiceChannel.guild.voiceStates.cache.get(userId)?.channelId === state.voiceChannel.id;
+  }
+  function drainTurns(state) {
+    if (state.closed || state.phase !== "ready") return;
+    let turn;
+    while (state.pendingTurns.length) {
+      const candidate = state.pendingTurns.shift();
+      if (isEligible(state, candidate.userId)) { turn = candidate; break; }
+    }
+    refreshPanel(state);
+    if (!turn) return;
+    const { pcm, userId } = turn;
+    state.phase = "waiting";
+    state.reply = [];
+    state.replyBytes = 0;
+    state.turnFinished = false;
+    state.lastInput = turn;
+    resetIdle(state);
+    refreshPanel(state);
+    if (state.mode === "fallback") {
+      void fallbackReply(state, pcm, userId);
+      return;
+    }
+    try {
+      state.live.sendRealtimeInput({ activityStart: {} });
+      for (let offset = 0; offset < pcm.length; offset += 3200) {
+        state.live.sendRealtimeInput({
+          audio: { data: pcm.subarray(offset, offset + 3200).toString("base64"), mimeType: "audio/pcm;rate=16000" },
+        });
+      }
+      state.live.sendRealtimeInput({ activityEnd: {} });
+      state.responseTimer = setTimeout(() => end(state, "Gemini audio reply timed out. Use /join to retry."), 45_000);
+    } catch (error) {
+      liveError(state, error, "Miyu voice request failed:");
+    }
+  }
+  function revokeVoice(state, userId) {
+    state.consented.delete(userId);
+    state.captures.get(userId)?.cancel();
+    // Audio already sent cannot be recalled; unsent audio is discarded immediately.
+    state.pendingTurns = state.pendingTurns.filter(turn => turn.userId !== userId);
+    refreshPanel(state);
+  }
   function capture(state, userId) {
-    if (state.closed || state.phase !== "ready" || !state.consented.has(userId)) return;
-    if (state.voiceChannel.guild.voiceStates.cache.get(userId)?.channelId !== state.voiceChannel.id) return;
-    state.phase = "capturing";
+    if (state.closed || state.phase === "connecting" || !isEligible(state, userId)) return;
+    if (state.captures.has(userId)) return;
+    // Each opted-in speaker has a separate decoder and buffer. Bound the total
+    // buffered turns for small hosts instead of creating multiple paid AI sessions.
+    if (state.captures.size + state.pendingTurns.length >= MAX_BUFFERED_TURNS) {
+      void logger.warn("Voice input capacity reached", "A speaker turn was skipped; please wait and try again.");
+      return;
+    }
     resetIdle(state);
     let source, decoder;
     const parts = [];
@@ -273,48 +375,27 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       source?.unpipe(decoder);
       source?.destroy();
       decoder?.destroy();
-      state.capture = undefined;
+      state.captures.delete(userId);
     };
     function finish(send) {
       if (finished) return;
       finished = true;
       cleanup();
       if (state.closed) return;
-      if (!send || length < 8000 || !state.consented.has(userId)) {
-        state.phase = "ready";
+      if (send && length >= 8000 && isEligible(state, userId)) {
+        state.pendingTurns.push({ pcm: Buffer.concat(parts, length), userId });
         resetIdle(state);
-        return;
       }
-      try {
-        // No voice from non-consenting users is subscribed to or sent.
-        const pcm = Buffer.concat(parts, length);
-        state.phase = "waiting";
-        state.reply = [];
-        state.replyBytes = 0;
-        state.turnFinished = false;
-        state.lastInput = {pcm, userId};
-        if (state.mode === "fallback") {
-          void fallbackReply(state, pcm, userId);
-          return;
-        }
-        state.live.sendRealtimeInput({ activityStart: {} });
-        for (let offset = 0; offset < pcm.length; offset += 3200) {
-          state.live.sendRealtimeInput({
-            audio: { data: pcm.subarray(offset, offset + 3200).toString("base64"), mimeType: "audio/pcm;rate=16000" },
-          });
-        }
-        state.live.sendRealtimeInput({ activityEnd: {} });
-        state.responseTimer = setTimeout(() => end(state, "Gemini audio reply timed out. Use /join to retry."), 45_000);
-      } catch (error) {
-        liveError(state, error, "Miyu voice request failed:");
-      }
+      refreshPanel(state);
+      drainTurns(state);
     }
     try {
       source = state.connection.receiver.subscribe(userId, {
         end: { behavior: EndBehaviorType.AfterSilence, duration: 700 },
       });
       decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
-      state.capture = { userId, cancel: () => finish(false) };
+      state.captures.set(userId, { cancel: () => finish(false) });
+      refreshPanel(state);
       source.on("error", error => { safeLog("Miyu voice receive failed:", error); finish(false); });
       decoder.on("error", error => { safeLog("Miyu Opus decode failed:", error); finish(false); });
       decoder.on("data", chunk => {
@@ -327,7 +408,6 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         if (length >= MAX_INPUT_BYTES) finish(true);
       });
       decoder.once("end", () => finish(true));
-      // Also bound duration in case Discord never emits the expected end event.
       timer = setTimeout(() => finish(true), 20_000);
       source.pipe(decoder);
     } catch (error) {
@@ -336,7 +416,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
   }
 
-  async function join(member, respond) {
+  async function join(member, respond, panelChannel) {
     const channel = member?.voice?.channel;
     if (!channel || channel.type !== ChannelType.GuildVoice) {
       return respond("ആദ്യം ഒരു Discord Voice Channel-ൽ കയറുക.");
@@ -349,7 +429,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.Speak, PermissionsBitField.Flags.SendMessages]) || typeof channel.send !== "function") {
       return respond("Miyu-ന് Voice Channel-ൽ View Channel, Connect, Speak, Send Messages permissions നൽകുക.");
     }
-    const state = { voiceChannel: channel, consented: new Set([member.id]), phase: "connecting", mode: "live", reply: [], replyBytes: 0, closed: false };
+    const state = { voiceChannel: channel, consented: new Set([member.id]), phase: "connecting", mode: "live", reply: [], replyBytes: 0, closed: false,
+      captures: new Map(), pendingTurns: [], panelId: randomUUID() };
     active = state;
     try {
       // Public disclosure before receiving audio. Joining opts in only the command user.
@@ -415,12 +496,13 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         ready(state);
       });
       state.connection.subscribe(state.player);
-      await respond("Miyu is listening to you now. മലയാളത്തിൽ സംസാരിക്കാം. മറ്റുള്ളവർ /listen ഉപയോഗിക്കുക. /mute, /leave to stop.");
       if (state.closed) return;
       state.phase = "ready";
       state.connection.receiver.speaking.on("start", userId => capture(state, userId));
       resetIdle(state);
       state.sessionTimer = setTimeout(() => end(state, "8 minute session limit reached. Use /join for a new session."), SESSION_MS);
+      await respond("Miyu is listening to you now. മലയാളത്തിൽ സംസാരിക്കാം. മറ്റുള്ളവർ Listen ബട്ടൺ അല്ലെങ്കിൽ /listen ഉപയോഗിക്കുക.");
+      void showPanel(state, panelChannel);
       console.log("Miyu voice ready");
       void logger.info("Voice connected", state.mode === "live" ? "Gemini Live mode." : "Text/TTS fallback mode.");
     } catch (error) {
@@ -430,8 +512,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
   }
 
-  async function handle(name, member, respond) {
-    if (name === "join") return join(member, respond);
+  async function handle(name, member, respond, panelChannel) {
+    if (name === "join") return join(member, respond, panelChannel);
     const state = active;
     if (!state || member?.voice?.channelId !== state.voiceChannel.id) return respond("Miyu ഉള്ള Voice Channel-ൽ ആദ്യം കയറുക.");
     if (name === "leave") {
@@ -439,15 +521,15 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       return respond("Miyu disconnected. Voice listening stopped.");
     }
     if (name === "mute") {
-      state.consented.delete(member.id);
+      revokeVoice(state, member.id);
       void logger.info("Voice input disabled");
-      if (state.capture?.userId === member.id) state.capture.cancel();
       if (!state.consented.size) end(state, "Everyone stopped voice input.");
       return respond("Miyu ഇനി നിങ്ങളുടെ microphone audio സ്വീകരിക്കില്ല.");
     }
     if (name === "listen") {
       if (state.phase === "connecting") return respond("Miyu is connecting. Please try /listen again once ready.");
       state.consented.add(member.id);
+      refreshPanel(state);
       void logger.info("Voice input enabled");
       resetIdle(state);
       return respond("നിങ്ങളുടെ ശബ്ദം Google Gemini-യിലേക്ക് അയയ്ക്കാൻ നിങ്ങൾ അനുവദിച്ചു. /mute ഉപയോഗിച്ച് നിർത്താം.");
@@ -459,8 +541,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     const state = active;
     if (!state || oldState.channelId !== state.voiceChannel.id || newState.channelId === oldState.channelId) return;
     if (oldState.id === client.user.id) return end(state, "Bot moved or disconnected.");
-    state.consented.delete(oldState.id);
-    if (state.capture?.userId === oldState.id) state.capture.cancel();
+    revokeVoice(state, oldState.id);
     if (!state.consented.size) end(state, "No opted-in speaker remains.");
   });
 
@@ -471,15 +552,27 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       (configuredGuildId && guildId === configuredGuildId && member?.voice?.channelId === channelId);
   }
   client.on(Events.InteractionCreate, async interaction => {
-    if (!interaction.isChatInputCommand() || !Object.hasOwn(commands, interaction.commandName)) return;
+    const isPanel = interaction.isButton() && interaction.customId.startsWith(PANEL_PREFIX);
+    if (!isPanel && (!interaction.isChatInputCommand() || !Object.hasOwn(commands, interaction.commandName))) return;
     try {
       await interaction.deferReply({ flags: 64 });
       const member = await interaction.guild?.members.fetch(interaction.user.id);
+      if (isPanel) {
+        const state = active;
+        const [panelId, name] = interaction.customId.slice(PANEL_PREFIX.length).split(":");
+        if (!state || state.closed || panelId !== state.panelId || interaction.message.id !== state.panel?.id ||
+            !["listen", "mute", "leave"].includes(name)) {
+          await interaction.editReply("This voice panel has expired. Use /join again.");
+          return;
+        }
+        await handle(name, member, text => interaction.editReply(text));
+        return;
+      }
       if (!allowedChannel(interaction.channelId, interaction.guildId, member)) {
         await interaction.editReply("Use this command in Miyu Chat or your voice channel's own chat.");
         return;
       }
-      await handle(interaction.commandName, member, text => interaction.editReply(text));
+      await handle(interaction.commandName, member, text => interaction.editReply(text), interaction.channel);
     } catch (error) {
       safeLog("Miyu voice command failed:", error);
       if (interaction.deferred) await interaction.editReply("Voice command failed. Check the console.").catch(() => {});
@@ -509,7 +602,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       const match = /^!(join|listen|mute|leave)$/i.exec(message.content.trim());
       if (!match || !allowedChannel(message.channelId, message.guildId, message.member)) return false;
       try {
-        await handle(match[1].toLowerCase(), message.member, text => message.reply(text));
+        await handle(match[1].toLowerCase(), message.member, text => message.reply(text), message.channel);
       } catch (error) {
         safeLog("Miyu voice command failed:", error);
         await message.reply("Voice command failed. Check the console.").catch(() => {});
