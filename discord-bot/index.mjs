@@ -1,5 +1,6 @@
 import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
+import { MIYU_TEXT_INSTRUCTION } from "./knowledge.mjs";
 
 config({ path: fileURLToPath(new URL("./.env", import.meta.url)) });
 import { Client, Events, GatewayIntentBits } from "discord.js";
@@ -73,7 +74,7 @@ client.on(Events.MessageCreate, async (message) => {
       headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
       body: JSON.stringify({
         contents,
-        systemInstruction: { parts: [{ text: "You are Miyu, a friendly Discord AI assistant. Reply in the user's language. Be concise and helpful." }] },
+        systemInstruction: { parts: [{ text: MIYU_TEXT_INSTRUCTION }] },
         generationConfig: { maxOutputTokens: 1024, temperature: 0.7 },
       }),
       signal: AbortSignal.timeout(45000),
