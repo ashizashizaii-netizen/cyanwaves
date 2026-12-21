@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import { MIYU_VOICE_INSTRUCTION, MIYU_FALLBACK_INSTRUCTION, MIYU_TTS_STYLE } from "./knowledge.mjs";
 import { ChannelType, Events, PermissionsBitField } from "discord.js";
 import {
   AudioPlayerStatus, EndBehaviorType, NoSubscriberBehavior, StreamType,
@@ -162,7 +163,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       const parts = await generate(textModel, {
         contents: [{role:"user",parts:[{inlineData:{mimeType:"audio/wav",data:pcmToWav(pcm).toString("base64")}},
           {text:"Listen to the recording and reply naturally in the speaker's language, including Malayalam. Keep it to at most two short sentences."}]}],
-        systemInstruction:{parts:[{text:"You are Miyu, a helpful AI assistant. Never claim to be human."}]},
+        systemInstruction:{parts:[{text:MIYU_FALLBACK_INSTRUCTION}]},
         generationConfig:{maxOutputTokens:512, temperature:0.7},
       });
       if (state.closed || !state.consented.has(userId)) { ready(state); return; }
@@ -172,7 +173,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       state.sayFallbackNotice = false;
       try {
         const audioParts = await generate(ttsModel, {
-          contents:[{role:"user",parts:[{text:speech}]}],
+          contents:[{role:"user",parts:[{text:speech,speechMetadata:{style:MIYU_TTS_STYLE}}]}],
           generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{voice:"Kore"}},responseFormat:{audio:{mimeType:"AUDIO_L16"}}},
         });
         if (state.closed || !state.consented.has(userId)) { ready(state); return; }
@@ -361,7 +362,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         model: modelName,
         config: {
           responseModalities: [Modality.AUDIO],
-          systemInstruction: "You are Miyu, a helpful AI in a shared Discord voice call. Speak naturally and briefly (prefer under 20 seconds per answer). Reply in the speaker's language, including Malayalam. Never claim to be human. Only respond to the latest spoken request.",
+          systemInstruction: MIYU_VOICE_INSTRUCTION,
           realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
         },
