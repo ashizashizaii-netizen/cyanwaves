@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node index.mjs",
-    "test": "node --test voice-audio.test.mjs logger.test.mjs voice-speaker.test.mjs"
+    "test": "node --test voice-audio.test.mjs logger.test.mjs voice-speaker.test.mjs gemini-voice-router.test.mjs"
   },
   "dependencies": {
     "@discordjs/voice": "0.19.2",
