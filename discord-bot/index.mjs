@@ -14,9 +14,20 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates],
   allowedMentions: { parse: [], repliedUser: false },
 });
+let voice;
+try {
+  const { installVoice } = await import("./voice.mjs");
+  voice = installVoice(client, {
+    apiKey: GEMINI_API_KEY,
+    textChannelId: DISCORD_CHANNEL_ID,
+    liveModel: process.env.GEMINI_LIVE_MODEL || "gemini-live-1",
+  });
+} catch (error) {
+  console.warn("Miyu voice unavailable; text chat remains enabled:", error.message);
+}
 const conversations = new Map();
 const pending = new Set();
 
@@ -36,6 +47,7 @@ function chunks(text) {
 client.once(Events.ClientReady, (bot) => console.log(`Miyu is online as ${bot.user.tag}`));
 client.on(Events.MessageCreate, async (message) => {
   if (message.channelId !== DISCORD_CHANNEL_ID || message.author.bot || message.webhookId) return;
+  if (voice && await voice.onMessage(message)) return;
   const text = message.content.trim();
   if (!text) return;
 
