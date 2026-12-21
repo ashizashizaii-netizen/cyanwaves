@@ -1,6 +1,6 @@
 import { PassThrough, Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
-import { MIYU_VOICE_INSTRUCTION, MIYU_FALLBACK_INSTRUCTION, MIYU_TTS_STYLE } from "./knowledge.mjs";
+import { MIYU_VOICE_INSTRUCTION, MIYU_FALLBACK_INSTRUCTION } from "./knowledge.mjs";
 import { ChannelType, Events, PermissionsBitField } from "discord.js";
 import {
   AudioPlayerStatus, EndBehaviorType, NoSubscriberBehavior, StreamType,
@@ -10,6 +10,8 @@ import {
 import prism from "prism-media";
 import { discordToGemini, geminiToDiscord } from "./voice-audio.mjs";
 import { speakerName, speakerContext, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
+import { createGeminiVoiceRouter, isLiveQuotaError, quotaRetryAt, modelList } from "./gemini-voice-router.mjs";
+export { isLiveQuotaError } from "./gemini-voice-router.mjs";
 
 const commands = {
   join: "Join your voice channel and opt in to sending your voice to Gemini.",
@@ -25,6 +27,7 @@ const MAX_BUFFERED_TURNS = 6;
 const PANEL_PREFIX = "miyu:voice:";
 const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
 const FALLBACK_NOTICE = "ലൈവ് വോയ്സ് ഉപയോഗപരിധി എത്തിയിരിക്കുന്നു. ഇനി സാധാരണ AI മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
+const LIVE_UNAVAILABLE_NOTICE = "ലൈവ് വോയ്സ് ഇപ്പോൾ ലഭ്യമല്ല. സാധാരണ Gemini മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_RETRY_MS = 60_000;
 const CONTINUATION_MS = 2400;
 const VOICE_CONFIRM_MS = 160;
@@ -92,12 +95,6 @@ export function canInterruptOwnTurn(state, userId) {
     state.lastInput?.userId === userId && canReply(state, state.lastInput);
 }
 
-export function isLiveQuotaError(error) {
-  const message = [error?.status, error?.code, error?.message, error?.reason,
-    error?.error?.code, error?.error?.status, error?.error?.message, String(error ?? "")].join(" ");
-  return /\b429\b|resource[_ ]exhausted|quota|rate[_ -]?limit|too many requests/i.test(message);
-}
-
 export function pcmToWav(pcm) {
   const header = Buffer.alloc(44);
   header.write("RIFF", 0); header.writeUInt32LE(36 + pcm.length, 4);
@@ -133,24 +130,24 @@ export function ttsToPcm(audio) {
   return bytes;
 }
 
-function nextPacificMidnight(now = Date.now()) {
-  const day = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Los_Angeles", year:"numeric", month:"2-digit", day:"2-digit"});
-  const today = day.format(now);
-  // Midnight is 7 or 8 UTC; find the transition without assuming daylight saving.
-  let t = Math.ceil((now + 1) / 60_000) * 60_000;
-  while (day.format(t) === today) t += 60_000;
-  return t;
-}
-
-
 export function installVoice(client, { apiKey, textChannelId, liveModel = "gemini-live-1", logger = { info() {}, warn() {}, error() {} } }) {
   // One call across the bot keeps CPU, RAM, and API usage bounded on small hosts.
   let active;
   let configuredGuildId;
   let liveRetryAt = 0;
   const liveKey = process.env.GEMINI_LIVE_API_KEY || apiKey;
-  const textModel = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").replace(/^models\//, "");
-  const ttsModel = (process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts").replace(/^models\//, "");
+  const textModels = modelList(process.env.GEMINI_VOICE_TEXT_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    process.env.GEMINI_VOICE_BACKUP_MODEL || "gemini-3.1-flash-lite");
+  const ttsModels = modelList(process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts",
+    process.env.GEMINI_TTS_BACKUP_MODEL || "gemini-3.8-flash-tts");
+  const router = createGeminiVoiceRouter({
+    apiKey,
+    onUnavailable(stage, model, status) {
+      console.warn("Miyu Gemini " + stage + " unavailable:", model, "HTTP", status);
+      void logger.warn("Gemini " + stage + " model unavailable", model + " · HTTP " + status + ". Checking another configured model if available.");
+    },
+  });
+  let liveFallbackNotice = FALLBACK_NOTICE;
   const safeLog = (label, error) => {
     const raw = String(error?.message ?? error ?? "");
     console.warn(label, raw.split(apiKey).join("[redacted]").split(liveKey).join("[redacted]").slice(0, 250));
@@ -310,18 +307,6 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (state.playStream) state.playStream.end();
     else ready(state);
   }
-  async function generate(model, body, signal) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {"Content-Type":"application/json","x-goog-api-key":apiKey},
-      body: JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000),
-    });
-    if (!response.ok) throw new Error(`Gemini REST ${response.status}: ${(await response.text()).slice(0, 250)}`);
-    const data = await response.json();
-    return data.candidates?.[0]?.content?.parts?.filter(part => !part.thought) ?? [];
-  }
   async function fallbackReply(state, turn) {
     if (!canReply(state, turn)) return;
     const { pcm, userId, displayName } = turn;
@@ -335,7 +320,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       // request. If a Live turn switched modes, generate its answer here.
       let reply = turn.preparedReply;
       if (!reply) {
-        const parts = await generate(textModel, {
+        const parts = await router.generate(textModels, {
           contents: [{role:"user",parts:[
             {text:speakerContext(displayName) + " Listen to the recording and reply naturally in the speaker's language, including Malayalam. Keep it to at most two short sentences."},
             {inlineData:{mimeType:"audio/wav",data:pcmToWav(pcm).toString("base64")}}]}],
@@ -346,15 +331,11 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       }
       if (!canReply(state, turn)) return;
       if (!reply) throw new Error("Empty text fallback reply.");
-      const speech = state.sayFallbackNotice ? FALLBACK_NOTICE + " " + reply : reply;
+      const speech = state.sayFallbackNotice ? liveFallbackNotice + " " + reply : reply;
       state.sayFallbackNotice = false;
       try {
-        const audioParts = await generate(ttsModel, {
-          contents:[{role:"user",parts:[{text:speech,speechMetadata:{style:MIYU_TTS_STYLE}}]}],
-          generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{voice:"Kore"}},responseFormat:{audio:{mimeType:"AUDIO_L16"}}},
-        }, signal);
+        const audios = await router.speak(ttsModels, speech, signal);
         if (!canReply(state, turn)) return;
-        const audios = audioParts.map(part => part.inlineData).filter(audio => audio?.data && audio.mimeType?.startsWith("audio/"));
         if (!audios.length) throw new Error("Empty TTS fallback reply.");
         for (const audio of audios) pushAudio(state, ttsToPcm(audio));
         finishAudio(state);
@@ -373,14 +354,14 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   }
   function switchToFallback(state, error) {
     if (state.closed || state.mode === "fallback") return;
-    const reason = String(error?.message ?? error?.reason ?? error ?? "");
-    liveRetryAt = /daily|per day|requests per day|RPD/i.test(reason)
-      ? nextPacificMidnight() : Date.now() + LIVE_RETRY_MS;
+    const quota = isLiveQuotaError(error);
+    liveRetryAt = quota ? quotaRetryAt(error) : Date.now() + LIVE_RETRY_MS;
+    liveFallbackNotice = quota ? FALLBACK_NOTICE : LIVE_UNAVAILABLE_NOTICE;
     state.mode = "fallback";
-    void logger.warn("Gemini Live quota reached", "Switched to text/TTS fallback.");
+    void logger.warn(quota ? "Gemini Live quota reached" : "Gemini Live unavailable", "Switched to Gemini audio/text and TTS fallback.");
     state.reconnectSoon = false;
     state.sayFallbackNotice = true;
-    void notice(state, FALLBACK_NOTICE);
+    void notice(state, liveFallbackNotice);
     clearTimeout(state.responseTimer);
     try { state.live?.close(); } catch {}
     state.live = undefined;
@@ -394,16 +375,16 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   }
   function liveError(state, error, label) {
     if (state.closed || state.mode !== "live") return;
-    safeLog(label, error);
-    if (isLiveQuotaError(error)) switchToFallback(state, error);
-    else end(state, "Gemini Live connection error. Use /join to retry.");
+    safeLog(label, error?.reason ? "Close " + (error.code ?? "") + ": " + error.reason : error);
+    // A transport error/close may omit the underlying quota details. Keep the
+    // Discord session alive and use normal Gemini rather than disconnecting.
+    switchToFallback(state, error);
   }
   function receiveModel(state, message) {
     if (state.closed || state.mode !== "live") return;
     if (message.error) return liveError(state, message.error, "Miyu Gemini Live response error:");
     if (message.goAway) {
-      state.reconnectSoon = true;
-      if (state.phase === "ready") end(state, "Gemini session is ending. Use /join again.");
+      switchToFallback(state, new Error("Gemini Live session is ending"));
       return;
     }
     const content = message.serverContent;
@@ -463,7 +444,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       ? WAKE_INSTRUCTION + "\nWhen you output WAKE: MIYU, add a second line starting with REPLY: and answer naturally, at most two short sentences, in the speaker's language. If the speaker only calls Miyu without a question, warmly acknowledge them, e.g. 'പറഞ്ഞോളൂ'. If NO_WAKE output nothing else. " + speakerContext(name)
       : WAKE_INSTRUCTION + "\nReturn exactly one line: WAKE: MIYU or NO_WAKE. Do not answer the question.";
     try {
-      const result = await generate(textModel, {
+      const result = await router.generate(textModels, {
         contents:[{role:"user",parts:[
           {text:task},
           {inlineData:{mimeType:"audio/wav",data:pcmToWav(turn.pcm).toString("base64")}}]}],
@@ -504,10 +485,11 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     } catch (error) {
       if (!state.closed && state.wakeChecks.has(check) && !check.abort.signal.aborted) {
         if (!(state.wakeUnavailableUntil > Date.now())) {
-          state.wakeUnavailableUntil = Date.now() + 10_000;
-          const httpStatus = String(error?.message ?? "").match(/Gemini REST (\d{3})/i)?.[1];
+          state.wakeUnavailableUntil = error?.retryAt || Date.now() + 10_000;
+          const httpStatus = error?.status || String(error?.message ?? "").match(/Gemini REST (\d{3})/i)?.[1];
           const reason = httpStatus ? "Gemini HTTP " + httpStatus : error?.name === "TimeoutError" ? "Recognition timed out" : "Recognition request failed";
           void logger.warn("Miyu wake-word check unavailable", reason + ". Voice replies remain silent until recognition works.");
+          if (error?.retryAt) void notice(state, "Gemini-യുടെ ശബ്ദം തിരിച്ചറിയുന്ന മോഡലുകൾ ഇപ്പോൾ ലഭ്യമല്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കൂ.");
         }
       }
     } finally {
@@ -542,7 +524,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     try {
       sendNamedVoiceTurn(state.live, pcm, turn.displayName);
-      state.responseTimer = setTimeout(() => end(state, "Gemini audio reply timed out. Use /join to retry."), 45_000);
+      state.responseTimer = setTimeout(() => switchToFallback(state, new Error("Gemini Live audio reply timed out")), 45_000);
     } catch (error) {
       liveError(state, error, "Miyu voice request failed:");
     }
@@ -681,7 +663,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         state.mode = "fallback";
         state.sayFallbackNotice = true;
         void logger.warn("Voice started in fallback mode", "Gemini Live retry cooldown is active.");
-        await notice(state, FALLBACK_NOTICE);
+        await notice(state, liveFallbackNotice);
       } else {
       const { GoogleGenAI, Modality } = await import("@google/genai");
       if (state.closed) return;
@@ -711,7 +693,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
           timer = setTimeout(() => reject(new Error("Gemini Live connection timed out")), 20_000);
         })]);
       } catch (error) {
-        if (state.mode !== "fallback" && !isLiveQuotaError(error)) throw error;
+        if (state.closed) throw error;
         switchToFallback(state, error);
       } finally { clearTimeout(timer); }
       if (state.closed) { state.live?.close(); return; }
