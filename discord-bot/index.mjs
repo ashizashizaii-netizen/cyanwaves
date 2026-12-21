@@ -1,4 +1,7 @@
-import "dotenv/config";
+import { config } from "dotenv";
+import { fileURLToPath } from "node:url";
+
+config({ path: fileURLToPath(new URL("./.env", import.meta.url)) });
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
 const { DISCORD_TOKEN, DISCORD_CHANNEL_ID } = process.env;
