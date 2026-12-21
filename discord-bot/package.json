@@ -9,6 +9,7 @@
     "start": "node index.mjs"
   },
   "dependencies": {
-    "discord.js": "^14.19.3"
+    "discord.js": "^14.19.3",
+    "dotenv": "^16.6.1"
   }
 }
