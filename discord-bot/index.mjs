@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
 const { DISCORD_TOKEN, DISCORD_CHANNEL_ID } = process.env;
@@ -5,7 +6,7 @@ const { GEMINI_API_KEY } = process.env;
 if (!DISCORD_TOKEN || !/^\\d{17,20}$/.test(DISCORD_CHANNEL_ID ?? "")) {
   throw new Error("Set DISCORD_TOKEN and DISCORD_CHANNEL_ID.");
 }
-if (!GEMINI_API_KEY) throw new Error("Set GEMINI_API_KEY in hosting environment variables.");
+if (!GEMINI_API_KEY) throw new Error("Set GEMINI_API_KEY in .env or hosting environment variables.");
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
 
