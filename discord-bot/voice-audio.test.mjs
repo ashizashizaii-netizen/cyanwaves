@@ -57,6 +57,6 @@ test("ordinary text messages remain unhandled by the voice command handler", asy
   const voice = installVoice(mockClient, { apiKey: "test-placeholder", textChannelId: "123" });
   assert.equal(await voice.onMessage({ content: "Hello Miyu" }), false);
   let reply;
-  assert.equal(await voice.onMessage({ content: "!join", member: { voice: {} }, reply: async x => { reply = x; } }), true);
+  assert.equal(await voice.onMessage({ content: "!join", channelId: "123", member: { voice: {} }, reply: async x => { reply = x; } }), true);
   assert.match(reply, /Voice Channel/);
 });

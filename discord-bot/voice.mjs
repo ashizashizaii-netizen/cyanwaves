@@ -73,9 +73,10 @@ function nextPacificMidnight(now = Date.now()) {
 }
 
 
-export function installVoice(client, { apiKey, textChannelId, liveModel = "gemini-live-1" }) {
+export function installVoice(client, { apiKey, textChannelId, liveModel = "gemini-live-1", logger = { info() {}, warn() {}, error() {} } }) {
   // One call across the bot keeps CPU, RAM, and API usage bounded on small hosts.
   let active;
+  let configuredGuildId;
   let liveRetryAt = 0;
   const liveKey = process.env.GEMINI_LIVE_API_KEY || apiKey;
   const textModel = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").replace(/^models\//, "");
@@ -83,8 +84,12 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   const safeLog = (label, error) => {
     const raw = String(error?.message ?? error ?? "");
     console.warn(label, raw.split(apiKey).join("[redacted]").split(liveKey).join("[redacted]").slice(0, 250));
+    void logger.error(label.replace(/:$/, ""), "See hosting console for details.");
   };
-  const notice = (state, text) => state.textChannel.send(text).catch(() => {});
+  // Participant notices (including the consent disclosure) and any fallback
+  // AI text reply stay in the voice channel's own text chat, not Miyu Chat or Logs.
+  const notice = (state, text) => state.voiceChannel.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+
   function resetIdle(state) {
     clearTimeout(state.idleTimer);
     state.idleTimer = setTimeout(() => end(state, "90 seconds of inactivity. Use /join to talk again."), IDLE_MS);
@@ -109,6 +114,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     try {
       if (state.connection?.state.status !== VoiceConnectionStatus.Destroyed) state.connection?.destroy();
     } catch {}
+    void logger.info("Voice session ended", reason || "Call ended.");
     if (reason && announce) void notice(state, "Miyu voice disconnected: " + reason);
   }
   function ready(state) {
@@ -204,6 +210,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     liveRetryAt = /daily|per day|requests per day|RPD/i.test(reason)
       ? nextPacificMidnight() : Date.now() + LIVE_RETRY_MS;
     state.mode = "fallback";
+    void logger.warn("Gemini Live quota reached", "Switched to text/TTS fallback.");
     state.reconnectSoon = false;
     state.sayFallbackNotice = true;
     void notice(state, FALLBACK_NOTICE);
@@ -329,7 +336,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
   }
 
-  async function join(member, textChannel, respond) {
+  async function join(member, respond) {
     const channel = member?.voice?.channel;
     if (!channel || channel.type !== ChannelType.GuildVoice) {
       return respond("ആദ്യം ഒരു Discord Voice Channel-ൽ കയറുക.");
@@ -339,18 +346,20 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       return respond("Miyu ഇതിനകം ഈ call-ലുണ്ട്. /listen ഉപയോഗിച്ച് നിങ്ങളുടെ ശബ്ദം അനുവദിക്കുക.");
     }
     const permissions = channel.permissionsFor(client.user);
-    if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.Speak])) {
-      return respond("Miyu-ന് Voice Channel-ൽ View Channel, Connect, Speak permissions നൽകുക.");
+    if (!permissions?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.Speak, PermissionsBitField.Flags.SendMessages]) || typeof channel.send !== "function") {
+      return respond("Miyu-ന് Voice Channel-ൽ View Channel, Connect, Speak, Send Messages permissions നൽകുക.");
     }
-    const state = { voiceChannel: channel, textChannel, consented: new Set([member.id]), phase: "connecting", mode: "live", reply: [], replyBytes: 0, closed: false };
+    const state = { voiceChannel: channel, consented: new Set([member.id]), phase: "connecting", mode: "live", reply: [], replyBytes: 0, closed: false };
     active = state;
     try {
       // Public disclosure before receiving audio. Joining opts in only the command user.
-      await textChannel.send("Miyu AI voice is joining " + channel.name + ". /join or /listen opts in to sending your own microphone audio to Google Gemini. Other users are not listened to. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used and a text reply may appear in this channel. /mute stops your input; /leave ends the call. No audio is saved by this bot.");
+      await channel.send({content: "Miyu AI voice is joining. /join or /listen opts in to sending your own microphone audio to Google Gemini. Other users are not listened to. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used and a text reply may appear in this voice channel chat. /mute stops your input; /leave ends the call. No audio is saved by this bot.", allowedMentions: {parse: []}});
+      void logger.info("Voice session requested");
       if (state.closed) return;
       if (Date.now() < liveRetryAt) {
         state.mode = "fallback";
         state.sayFallbackNotice = true;
+        void logger.warn("Voice started in fallback mode", "Gemini Live retry cooldown is active.");
         await notice(state, FALLBACK_NOTICE);
       } else {
       const { GoogleGenAI, Modality } = await import("@google/genai");
@@ -358,6 +367,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       const ai = new GoogleGenAI({ apiKey: liveKey, vertexai: false, httpOptions: { apiVersion: "v1beta" } });
       const modelName = liveModel.replace(/^models\//, "");
       console.log("Miyu connecting to Gemini Live:", modelName);
+      void logger.info("Connecting to Gemini Live");
       const connecting = ai.live.connect({
         model: modelName,
         config: {
@@ -412,6 +422,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       resetIdle(state);
       state.sessionTimer = setTimeout(() => end(state, "8 minute session limit reached. Use /join for a new session."), SESSION_MS);
       console.log("Miyu voice ready");
+      void logger.info("Voice connected", state.mode === "live" ? "Gemini Live mode." : "Text/TTS fallback mode.");
     } catch (error) {
       safeLog("Miyu voice join failed:", error);
       end(state, "", false);
@@ -419,8 +430,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
   }
 
-  async function handle(name, member, textChannel, respond) {
-    if (name === "join") return join(member, textChannel, respond);
+  async function handle(name, member, respond) {
+    if (name === "join") return join(member, respond);
     const state = active;
     if (!state || member?.voice?.channelId !== state.voiceChannel.id) return respond("Miyu ഉള്ള Voice Channel-ൽ ആദ്യം കയറുക.");
     if (name === "leave") {
@@ -429,6 +440,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     if (name === "mute") {
       state.consented.delete(member.id);
+      void logger.info("Voice input disabled");
       if (state.capture?.userId === member.id) state.capture.cancel();
       if (!state.consented.size) end(state, "Everyone stopped voice input.");
       return respond("Miyu ഇനി നിങ്ങളുടെ microphone audio സ്വീകരിക്കില്ല.");
@@ -436,6 +448,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (name === "listen") {
       if (state.phase === "connecting") return respond("Miyu is connecting. Please try /listen again once ready.");
       state.consented.add(member.id);
+      void logger.info("Voice input enabled");
       resetIdle(state);
       return respond("നിങ്ങളുടെ ശബ്ദം Google Gemini-യിലേക്ക് അയയ്ക്കാൻ നിങ്ങൾ അനുവദിച്ചു. /mute ഉപയോഗിച്ച് നിർത്താം.");
     }
@@ -451,17 +464,22 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (!state.consented.size) end(state, "No opted-in speaker remains.");
   });
 
-  // Allow commands only from the existing Miyu text channel, not other servers.
+  // Slash commands can stay in Miyu Chat (ephemeral responses) or be run in
+  // the caller's own voice channel chat, in the same configured server.
+  function allowedChannel(channelId, guildId, member) {
+    return channelId === textChannelId ||
+      (configuredGuildId && guildId === configuredGuildId && member?.voice?.channelId === channelId);
+  }
   client.on(Events.InteractionCreate, async interaction => {
     if (!interaction.isChatInputCommand() || !Object.hasOwn(commands, interaction.commandName)) return;
-    if (interaction.channelId !== textChannelId) {
-      await interaction.reply({ content: "Use this command in the configured Miyu text channel.", flags: 64 }).catch(() => {});
-      return;
-    }
     try {
-      await interaction.deferReply();
-      const member = await interaction.guild.members.fetch(interaction.user.id);
-      await handle(interaction.commandName, member, interaction.channel, text => interaction.editReply(text));
+      await interaction.deferReply({ flags: 64 });
+      const member = await interaction.guild?.members.fetch(interaction.user.id);
+      if (!allowedChannel(interaction.channelId, interaction.guildId, member)) {
+        await interaction.editReply("Use this command in Miyu Chat or your voice channel's own chat.");
+        return;
+      }
+      await handle(interaction.commandName, member, text => interaction.editReply(text));
     } catch (error) {
       safeLog("Miyu voice command failed:", error);
       if (interaction.deferred) await interaction.editReply("Voice command failed. Check the console.").catch(() => {});
@@ -472,11 +490,13 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       const channel = await client.channels.fetch(textChannelId);
       const guildId = channel?.guildId;
       if (!guildId) throw new Error("Configured text channel is not in a guild");
+      configuredGuildId = guildId;
       // Register individually; do not replace unrelated commands.
       for (const [name, description] of Object.entries(commands)) {
         await client.application.commands.create({ name, description }, guildId);
       }
       console.log("Miyu voice commands registered");
+      void logger.info("Voice commands registered");
     } catch (error) {
       safeLog("Miyu voice slash registration failed (use !join, !listen, !mute, !leave):", error);
     }
@@ -487,9 +507,9 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   return {
     async onMessage(message) {
       const match = /^!(join|listen|mute|leave)$/i.exec(message.content.trim());
-      if (!match) return false;
+      if (!match || !allowedChannel(message.channelId, message.guildId, message.member)) return false;
       try {
-        await handle(match[1].toLowerCase(), message.member, message.channel, text => message.reply(text));
+        await handle(match[1].toLowerCase(), message.member, text => message.reply(text));
       } catch (error) {
         safeLog("Miyu voice command failed:", error);
         await message.reply("Voice command failed. Check the console.").catch(() => {});

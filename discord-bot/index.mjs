@@ -1,11 +1,12 @@
 import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { MIYU_TEXT_INSTRUCTION } from "./knowledge.mjs";
+import { createLogger } from "./logger.mjs";
 
 config({ path: fileURLToPath(new URL("./.env", import.meta.url)) });
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
-const { DISCORD_TOKEN, DISCORD_CHANNEL_ID } = process.env;
+const { DISCORD_TOKEN, DISCORD_CHANNEL_ID, DISCORD_LOG_CHANNEL_ID } = process.env;
 const { GEMINI_API_KEY } = process.env;
 if (!DISCORD_TOKEN || !/^\d{17,20}$/.test(DISCORD_CHANNEL_ID ?? "")) {
   throw new Error("Set DISCORD_TOKEN and DISCORD_CHANNEL_ID.");
@@ -18,15 +19,22 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates],
   allowedMentions: { parse: [], repliedUser: false },
 });
+const logger = createLogger(client, {
+  textChannelId: DISCORD_CHANNEL_ID,
+  logChannelId: DISCORD_LOG_CHANNEL_ID,
+});
 let voice;
+let voiceUnavailable = false;
 try {
   const { installVoice } = await import("./voice.mjs");
   voice = installVoice(client, {
     apiKey: GEMINI_API_KEY,
     textChannelId: DISCORD_CHANNEL_ID,
+    logger,
     liveModel: process.env.GEMINI_LIVE_MODEL || "gemini-live-1",
   });
 } catch (error) {
+  voiceUnavailable = true;
   console.warn("Miyu voice unavailable; text chat remains enabled:", error.message);
 }
 const conversations = new Map();
@@ -45,10 +53,16 @@ function chunks(text) {
   return parts;
 }
 
-client.once(Events.ClientReady, (bot) => console.log(`Miyu is online as ${bot.user.tag}`));
+client.once(Events.ClientReady, (bot) => {
+  console.log(`Miyu is online as ${bot.user.tag}`);
+  void logger.info("Miyu online", "Text chat is enabled.");
+  if (voiceUnavailable) void logger.warn("Voice module unavailable", "Text chat remains enabled.");
+});
+client.on(Events.Error, () => { void logger.error("Discord client error"); });
 client.on(Events.MessageCreate, async (message) => {
-  if (message.channelId !== DISCORD_CHANNEL_ID || message.author.bot || message.webhookId) return;
+  if (message.author.bot || message.webhookId) return;
   if (voice && await voice.onMessage(message)) return;
+  if (message.channelId !== DISCORD_CHANNEL_ID) return;
   const text = message.content.trim();
   if (!text) return;
 
@@ -98,6 +112,8 @@ client.on(Events.MessageCreate, async (message) => {
     if (conversations.size > 100) conversations.delete(conversations.keys().next().value);
   } catch (error) {
     console.error("Miyu request failed:", error.message);
+    const status = String(error.message).match(/Gemini API status (\d{3}):/)?.[1];
+    void logger.error("Text reply failed", status ? "Gemini HTTP " + status : "See hosting console for details.");
     await message.reply("ഇപ്പോൾ Miyu-വിൽ നിന്ന് മറുപടി കിട്ടിയില്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കൂ.")
       .catch(console.error);
   } finally {
