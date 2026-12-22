@@ -25,7 +25,7 @@ const commands = {
 };
 const IDLE_MS = 90_000;
 const SESSION_MS = 8 * 60_000;
-const MAX_INPUT_BYTES = 20 * 16000 * 2;
+const MAX_INPUT_BYTES = 35 * 16000 * 2;
 const MAX_BUFFERED_TURNS = 6;
 const PANEL_PREFIX = "miyu:voice:";
 const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
@@ -672,7 +672,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     }
     try {
       source = state.connection.receiver.subscribe(userId, {
-        end: { behavior: EndBehaviorType.AfterSilence, duration: state.mode === "fallback" ? FALLBACK_SILENCE_MS : 1000 },
+        end: { behavior: EndBehaviorType.AfterSilence, duration: state.mode === "fallback" ? FALLBACK_SILENCE_MS : 1600 },
       });
       decoder = new OpusScript(48000, 2, OpusScript.Application.VOIP);
       packetReader = createOpusPacketReader(decoder, () => {
@@ -706,7 +706,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       });
       source.once("end", () => finish(true));
       source.once("close", () => finish(false));
-      timer = setTimeout(() => finish(true), 20_000);
+      timer = setTimeout(() => finish(true), 35_000);
     } catch (error) {
       safeLog("Miyu voice capture failed:", error);
       finish(false);
