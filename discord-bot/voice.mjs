@@ -9,10 +9,10 @@ import {
 } from "@discordjs/voice";
 import prism from "prism-media";
 import { discordToGemini, geminiToDiscord } from "./voice-audio.mjs";
-import { speakerName, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
+import { speakerName, wakeAcknowledgement, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
 import { createGeminiVoiceRouter, isLiveQuotaError, quotaRetryAt, modelList } from "./gemini-voice-router.mjs";
 import { createEdgeTts, DEFAULT_EDGE_VOICE } from "./edge-tts.mjs";
-import { parseAddressDecision, buildAddressPrompt, followupAllowed, nextQuestionWindow, chooseWakeChecks, FALLBACK_SILENCE_MS } from "./voice-recognition.mjs";
+import { parseAddressDecision, buildAddressPrompt, followupAllowed, nextQuestionWindow, extendQuestionWindow, chooseWakeChecks, FALLBACK_SILENCE_MS } from "./voice-recognition.mjs";
 export { isLiveQuotaError } from "./gemini-voice-router.mjs";
 
 const commands = {
@@ -279,6 +279,12 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (state.closed) return;
     stopThinkingCue(state);
     clearTimeout(state.responseTimer);
+    const finished = state.lastInput;
+    if (finished?.ackOnly && !finished.cancelled) {
+      const waiting = state.awaitingQuestion.get(finished.userId);
+      const extended = extendQuestionWindow(waiting, finished);
+      if (extended) state.awaitingQuestion.set(finished.userId, extended);
+    }
     state.lastInput = undefined;
     state.playStream = undefined;
     state.replyBytes = 0;
@@ -345,8 +351,10 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       }
       if (!canReply(state, turn)) return;
       if (!reply) throw new Error("Empty text fallback reply.");
-      const speech = state.sayFallbackNotice ? liveFallbackNotice + " " + reply : reply;
-      state.sayFallbackNotice = false;
+      // A bare wake call has a fixed, short acknowledgement; do not prepend
+      // the switch-to-fallback announcement or ask an unrelated question.
+      const speech = !turn.ackOnly && state.sayFallbackNotice ? liveFallbackNotice + " " + reply : reply;
+      if (!turn.ackOnly) state.sayFallbackNotice = false;
       try {
         const audios = await router.speak(ttsModels, speech, signal);
         if (!canReply(state, turn)) return;
@@ -505,19 +513,22 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         return;
       }
       if (decision.kind === "ignore") return;
-      if (decision.kind === "wait") {
-        state.awaitingQuestion.set(turn.userId, nextQuestionWindow(turn));
-        resetIdle(state);
-        return;
-      }
-      state.awaitingQuestion.delete(turn.userId);
       // If a more recent command from this speaker already passed recognition,
       // never interrupt it with the delayed recognition of an older recording.
       const lastWake = state.lastWakeAt.get(turn.userId) ?? -Infinity;
       if (turn.startedAt < lastWake) return;
       state.lastWakeAt.set(turn.userId, turn.startedAt);
       turn.wakeConfirmed = true;
-      if (fallback) turn.preparedReply = decision.reply;
+      // Discard a redundant queued acknowledgement if the same speaker has
+      // already called again or completed their question.
+      state.pendingTurns = state.pendingTurns.filter(queued => !(queued.ackOnly && queued.userId === turn.userId));
+      if (decision.kind === "wait") {
+        turn.ackOnly = true;
+        state.awaitingQuestion.set(turn.userId, nextQuestionWindow(turn, Date.now()));
+      } else {
+        state.awaitingQuestion.delete(turn.userId);
+        if (fallback) turn.preparedReply = decision.reply;
+      }
       // Ordinary speech must not interrupt the bot. Only a confirmed wake word
       // from the person being answered can cancel that person's older reply.
       if (state.lastInput?.userId === turn.userId && state.lastInput.startedAt <= turn.startedAt) {
@@ -554,6 +565,12 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     if (!turn) return;
     const { pcm, userId } = turn;
     turn.displayName = speakerName(state.voiceChannel, userId);
+    if (turn.ackOnly) {
+      turn.preparedReply = wakeAcknowledgement(turn.displayName);
+      const waiting = state.awaitingQuestion.get(userId);
+      const extended = extendQuestionWindow(waiting, turn);
+      if (extended) state.awaitingQuestion.set(userId, extended);
+    }
     state.phase = "waiting";
     state.reply = [];
     state.replyBytes = 0;
@@ -567,7 +584,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       return;
     }
     try {
-      sendNamedVoiceTurn(state.live, pcm, turn.displayName);
+      sendNamedVoiceTurn(state.live, pcm, turn.displayName, turn.ackOnly ? turn.preparedReply : undefined);
       state.responseTimer = setTimeout(() => switchToFallback(state, new Error("Gemini Live audio reply timed out")), 45_000);
     } catch (error) {
       liveError(state, error, "Miyu voice request failed:");
