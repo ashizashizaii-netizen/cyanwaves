@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parseAddressDecision, buildAddressPrompt, followupAllowed, nextQuestionWindow, chooseWakeChecks, FALLBACK_SILENCE_MS} from "./voice-recognition.mjs";
+import {parseAddressDecision, buildAddressPrompt, followupAllowed, nextQuestionWindow, extendQuestionWindow, chooseWakeChecks, FALLBACK_SILENCE_MS} from "./voice-recognition.mjs";
 
 test("ordinary conversation and invented wake decisions do not trigger a reply",()=>{
   assert.deepEqual(parseAddressDecision("NO_WAKE"), {kind:"ignore"});
@@ -41,4 +41,15 @@ test("prompt explicitly requires the actual heard question and an invocation",()
   assert.match(prompt,/Do not guess missing words/);
   assert.match(prompt,/No generic greetings/);
   assert.ok(FALLBACK_SILENCE_MS>700);
+});
+
+test("the same speaker has 7 seconds after the acknowledgement ends, without reopening a consumed window", () => {
+  const turn = {startedAt:1000, finishedAt:1500, ackOnly:true};
+  const waiting = nextQuestionWindow(turn, 2000);
+  assert.equal(waiting.until,9000);
+  const extended = extendQuestionWindow(waiting,turn,10000);
+  assert.equal(extended.until,17000);
+  assert.equal(extendQuestionWindow(undefined,turn,10000),undefined);
+  assert.deepEqual(extendQuestionWindow(waiting,{...turn,cancelled:true},10000),waiting);
+  assert.deepEqual(extendQuestionWindow(waiting,{...turn,startedAt:999},10000),waiting);
 });
