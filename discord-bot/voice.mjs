@@ -7,7 +7,8 @@ import {
   VoiceConnectionStatus, createAudioPlayer, createAudioResource, entersState,
   joinVoiceChannel,
 } from "@discordjs/voice";
-import prism from "prism-media";
+import OpusScript from "opusscript";
+import { createOpusPacketReader } from "./voice-packets.mjs";
 import { discordToGemini, geminiToDiscord } from "./voice-audio.mjs";
 import { speakerName, wakeAcknowledgement, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
 import { createGeminiVoiceRouter, isLiveQuotaError, quotaRetryAt, modelList } from "./gemini-voice-router.mjs";
@@ -31,6 +32,7 @@ const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
 const FALLBACK_NOTICE = "ലൈവ് വോയ്സ് ഉപയോഗപരിധി എത്തിയിരിക്കുന്നു. ഇനി സാധാരണ AI മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_UNAVAILABLE_NOTICE = "ലൈവ് വോയ്സ് ഇപ്പോൾ ലഭ്യമല്ല. സാധാരണ Gemini മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_RETRY_MS = 60_000;
+const LIVE_QUOTA_RETRY_MS = 5 * 60_000;
 const CONTINUATION_MS = 2400;
 const VOICE_CONFIRM_MS = 160;
 const CUE_FIRST_MS = 800;
@@ -363,7 +365,9 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         finishAudio(state);
       } catch (error) {
         if (!canReply(state, turn)) return;
-        safeLog("Miyu fallback TTS failed:",error);
+        // The router logs the actual quota/model failure once. A cached
+        // cooldown is expected; go directly to the backup without log spam.
+        if (!Number.isFinite(error?.retryAt)) safeLog("Miyu fallback TTS failed:",error);
         if (edgeEnabled) {
           try {
             const pcm = await edge.synthesize(speech, signal);
@@ -401,7 +405,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
   function switchToFallback(state, error) {
     if (state.closed || state.mode === "fallback") return;
     const quota = isLiveQuotaError(error);
-    liveRetryAt = quota ? quotaRetryAt(error) : Date.now() + LIVE_RETRY_MS;
+    const now = Date.now();
+    liveRetryAt = quota ? Math.max(quotaRetryAt(error, now), now + LIVE_QUOTA_RETRY_MS) : now + LIVE_RETRY_MS;
     liveFallbackNotice = quota ? FALLBACK_NOTICE : LIVE_UNAVAILABLE_NOTICE;
     state.mode = "fallback";
     void logger.warn(quota ? "Gemini Live quota reached" : "Gemini Live unavailable", "Switched to Gemini audio/text and TTS fallback.");
@@ -638,7 +643,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       return;
     }
     resetIdle(state);
-    let source, decoder;
+    let source, decoder, packetReader;
     const parts = [];
     let length = 0;
     let voicedMs = 0, confirmed = false;
@@ -647,9 +652,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     let timer;
     const cleanup = () => {
       clearTimeout(timer);
-      source?.unpipe(decoder);
       source?.destroy();
-      decoder?.destroy();
+      try { decoder?.delete(); } catch {}
       state.captures.delete(userId);
     };
     function finish(send) {
@@ -657,7 +661,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       finished = true;
       cleanup();
       if (state.closed) return;
-      if (send && length >= 5120 && voicedMs >= 60 && isEligible(state, userId)) {
+      if (send && packetReader?.usable && length >= 5120 && voicedMs >= 60 && isEligible(state, userId)) {
         const next = { pcm: Buffer.concat(parts, length), userId, startedAt, finishedAt: Date.now() };
         queueWakeCheck(state, next);
         resetIdle(state);
@@ -670,13 +674,22 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       source = state.connection.receiver.subscribe(userId, {
         end: { behavior: EndBehaviorType.AfterSilence, duration: state.mode === "fallback" ? FALLBACK_SILENCE_MS : 1000 },
       });
-      decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
+      decoder = new OpusScript(48000, 2, OpusScript.Application.VOIP);
+      packetReader = createOpusPacketReader(decoder, () => {
+        if (!(state.opusWarnUntil > Date.now())) {
+          state.opusWarnUntil = Date.now() + 30_000;
+          console.warn("Miyu Opus invalid packet skipped; continuing voice capture");
+          void logger.warn("Invalid Opus packet skipped", "Continuing capture with valid audio; severely damaged turns are discarded.");
+        }
+      });
       state.captures.set(userId, { cancel: () => finish(false) });
       refreshPanel(state);
       source.on("error", error => { safeLog("Miyu voice receive failed:", error); finish(false); });
-      decoder.on("error", error => { safeLog("Miyu Opus decode failed:", error); finish(false); });
-      decoder.on("data", chunk => {
+      source.on("data", packet => {
         if (finished) return;
+        let chunk;
+        try { chunk = packetReader.decode(packet); }
+        catch (error) { safeLog("Miyu Opus decode failed:", error); finish(false); return; }
         const pcm = discordToGemini(chunk);
         if (hasVoiceEnergy(pcm)) {
           voicedMs += pcm.length / 32;
@@ -691,9 +704,9 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         length += part.length;
         if (length >= MAX_INPUT_BYTES) finish(true);
       });
-      decoder.once("end", () => finish(true));
+      source.once("end", () => finish(true));
+      source.once("close", () => finish(false));
       timer = setTimeout(() => finish(true), 20_000);
-      source.pipe(decoder);
     } catch (error) {
       safeLog("Miyu voice capture failed:", error);
       finish(false);
@@ -724,6 +737,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       if (Date.now() < liveRetryAt) {
         state.mode = "fallback";
         state.sayFallbackNotice = true;
+        console.log("Miyu voice started in fallback mode (Gemini Live cooldown)");
         void logger.warn("Voice started in fallback mode", "Gemini Live retry cooldown is active.");
         await notice(state, liveFallbackNotice);
       } else {

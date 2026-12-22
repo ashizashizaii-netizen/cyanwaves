@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import prism from "prism-media";
+import OpusScript from "opusscript";
+import { createOpusPacketReader } from "./voice-packets.mjs";
 import { createAudioResource, StreamType } from "@discordjs/voice";
 import { discordToGemini, geminiToDiscord } from "./voice-audio.mjs";
 import { installVoice } from "./voice.mjs";
@@ -50,6 +52,24 @@ test("Opus voice receive and raw voice playback pipelines work locally", async (
   });
   assert.ok(encoded.length);
   resource.playStream.destroy();
+});
+
+test("actual Opus decoder recovers after a malformed packet", () => {
+  const encoder = new OpusScript(48000, 2, OpusScript.Application.VOIP);
+  const decoder = new OpusScript(48000, 2, OpusScript.Application.VOIP);
+  try {
+    const reader = createOpusPacketReader(decoder);
+    const pcm = Buffer.alloc(3840);
+    for (let i = 0; i < pcm.length; i += 2) pcm.writeInt16LE(Math.round(Math.sin(i / 22) * 6000), i);
+    assert.equal(reader.decode(encoder.encode(pcm, 960)).length, 3840);
+    // Opus frame-count code 3 needs a second byte; this packet is truncated.
+    assert.deepEqual(reader.decode(Buffer.from([0x03])), Buffer.alloc(3840));
+    assert.equal(reader.decode(encoder.encode(pcm, 960)).length, 3840);
+    assert.equal(reader.usable, true);
+  } finally {
+    encoder.delete();
+    decoder.delete();
+  }
 });
 
 test("ordinary text messages remain unhandled by the voice command handler", async () => {
