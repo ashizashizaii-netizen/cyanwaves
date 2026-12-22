@@ -3,8 +3,8 @@ const WAKE_WORDS = new Set([
   "മിയു", "മീയു", "മിയൂ", "മീയൂ", "മിയ്യൂ", "മിയ്യു",
 ]);
 const FILLERS = new Set(["hello", "hi", "hey", "ഹലോ", "ഹായ്", "ഹേ", "ഹേയ്", "ആ", "അ", "ഉം"]);
-export const QUESTION_WINDOW_MS = 7000;
-export const FALLBACK_SILENCE_MS = 1450;
+export const QUESTION_WINDOW_MS = 12000;
+export const FALLBACK_SILENCE_MS = 2200;
 
 const SPLIT_WAKE_NAMES = new Set(["mi yu", "mee yu", "mi yoo", "mee yoo", "mi you", "mee you", "മീ യു", "മി യു", "മീ യൂ", "മി യൂ"]);
 
