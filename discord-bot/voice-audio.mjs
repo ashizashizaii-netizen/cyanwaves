@@ -26,3 +26,29 @@ export function geminiToDiscord(pcm) {
   }
   return output;
 }
+
+// Preserve soft speech without boosting loud recordings or clipping them. Keep
+// padding around voice so the first and last syllables survive recognition.
+export function prepareVoiceInput(pcm) {
+  const frameBytes = 640, minRms = 80;
+  let first = -1, last = -1, voicedMs = 0, peak = 0, sum = 0, n = 0;
+  for (let start = 0; start + 1 < pcm.length; start += frameBytes) {
+    let energy = 0, count = 0;
+    for (let i = start; i + 1 < Math.min(start + frameBytes, pcm.length); i += 2) {
+      const value = pcm.readInt16LE(i);
+      energy += value * value; count++; peak = Math.max(peak, Math.abs(value));
+    }
+    if (Math.sqrt(energy / count) >= minRms) {
+      if (first < 0) first = start;
+      last = Math.min(start + frameBytes, pcm.length);
+      voicedMs += count / 16; sum += energy; n += count;
+    }
+  }
+  if (first < 0 || voicedMs < 40) return { pcm: undefined, voicedMs, peak, gain: 1 };
+  const audio = pcm.subarray(Math.max(0, first - 6400), Math.min(pcm.length, last + 9600));
+  const gain = Math.max(1, Math.min(4, 700 / Math.sqrt(sum / n), 30000 / Math.max(1, peak)));
+  if (gain <= 1.05) return { pcm: audio, voicedMs, peak, gain: 1 };
+  const boosted = Buffer.alloc(audio.length);
+  for (let i = 0; i + 1 < audio.length; i += 2) boosted.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(audio.readInt16LE(i) * gain))), i);
+  return { pcm: boosted, voicedMs, peak, gain };
+}
