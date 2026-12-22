@@ -11,6 +11,7 @@ import prism from "prism-media";
 import { discordToGemini, geminiToDiscord } from "./voice-audio.mjs";
 import { speakerName, speakerContext, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
 import { createGeminiVoiceRouter, isLiveQuotaError, quotaRetryAt, modelList } from "./gemini-voice-router.mjs";
+import { createEdgeTts, DEFAULT_EDGE_VOICE } from "./edge-tts.mjs";
 export { isLiveQuotaError } from "./gemini-voice-router.mjs";
 
 const commands = {
@@ -147,6 +148,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       void logger.warn("Gemini " + stage + " model unavailable", model + " · HTTP " + status + ". Checking another configured model if available.");
     },
   });
+  const edgeEnabled = process.env.EDGE_TTS_ENABLED !== "0";
+  const edge = createEdgeTts({ voice: process.env.EDGE_TTS_VOICE || DEFAULT_EDGE_VOICE });
   let liveFallbackNotice = FALLBACK_NOTICE;
   const safeLog = (label, error) => {
     const raw = String(error?.message ?? error ?? "");
@@ -173,7 +176,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
         author: { name: "MIYU AI" },
         title: "Voice Control",
         description: stopped ? "This session has ended. Use `/join` to reconnect." :
-          "Say **Miyu** before your question. **Unmute / Listen** shares audio with Google Gemini for name recognition and replies. **Mute** pauses only your input.",
+          "Say **Miyu** before your question. **Unmute / Listen** shares audio with Google Gemini for name recognition and replies. If needed, generated reply text may be read aloud by Microsoft Edge. **Mute** pauses only your input.",
         color: stopped ? 0x656575 : 0x8b5cf6,
         ...(avatar ? { thumbnail: { url: avatar } } : {}),
         fields: [
@@ -342,6 +345,30 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       } catch (error) {
         if (!canReply(state, turn)) return;
         safeLog("Miyu fallback TTS failed:",error);
+        if (edgeEnabled) {
+          try {
+            const pcm = await edge.synthesize(speech, signal);
+            if (!canReply(state, turn)) return;
+            pushAudio(state, pcm);
+            if (state.closed) return;
+            finishAudio(state);
+            if (!state.edgeBackupAnnounced) {
+              state.edgeBackupAnnounced = true;
+              console.log("Miyu Edge TTS backup active");
+              void logger.info("Edge TTS backup active", "Gemini produced the text reply; Microsoft Edge Read Aloud synthesized it.");
+              void notice(state, "Gemini TTS ലഭ്യമല്ലാത്തതിനാൽ താൽക്കാലികമായി മലയാളം Edge voice ഉപയോഗിക്കുന്നു.");
+            }
+            return;
+          } catch (edgeError) {
+            if (!canReply(state, turn)) return;
+            if (edgeError?.code !== "EDGE_COOLDOWN") {
+              // Do not log generated text, audio or service payloads.
+              const status = String(edgeError?.message ?? "").match(/\b(?:400|401|403|404|429|5\d\d)\b/)?.[0];
+              console.warn("Miyu Edge TTS unavailable:", status ? "HTTP " + status : edgeError?.name || "Error");
+              void logger.warn("Edge TTS backup unavailable", status ? "HTTP " + status : "See hosting console for details.");
+            }
+          }
+        }
         await notice(state, "ശബ്ദമറുപടി ഇപ്പോൾ ലഭ്യമല്ല. Miyu: " + reply.slice(0, 1500));
         if (canReply(state, turn)) ready(state);
       }
@@ -656,7 +683,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     active = state;
     try {
       // Public disclosure before receiving audio. Joining opts in only the command user.
-      await channel.send({content: "Miyu AI voice is joining. /join, /listen or /unmute opts in to sending your own microphone audio and display name to Google Gemini. Other users are not listened to. Opted-in audio is sent to Google to check whether you say Miyu, even when you are not addressing the bot; it replies only if you call Miyu. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used and a text reply may appear in this voice channel chat. /mute stops your own input without disconnecting Miyu; /leave ends the call. No audio is saved by this bot.", allowedMentions: {parse: []}});
+      await channel.send({content: "Miyu AI voice is joining. /join, /listen or /unmute opts in to sending your own microphone audio and display name to Google Gemini. Other users are not listened to. Opted-in audio is sent to Google to check whether you say Miyu, even when you are not addressing the bot; it replies only if you call Miyu. Replies are audible in the call; if Live quota is exhausted, Google text/TTS models may be used. If Gemini TTS is unavailable, only the generated reply text (which may include your display name) may be sent to Microsoft Edge Read Aloud for speech; your microphone audio is never sent to Microsoft. If speech is unavailable, a text reply may appear in this voice channel chat. /mute stops your own input without disconnecting Miyu; /leave ends the call. No audio is saved by this bot.", allowedMentions: {parse: []}});
       void logger.info("Voice session requested");
       if (state.closed) return;
       if (Date.now() < liveRetryAt) {
