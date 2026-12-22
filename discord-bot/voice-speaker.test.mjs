@@ -83,3 +83,14 @@ test("Live is given the already confirmed question and does not require another 
   assert.match(messages[1].text,/do not wait for the wake word again/);
   assert.equal(messages.filter(m=>m.audio).length,1);
 });
+
+test("confirmed transcript and acknowledgement each produce one ordered native Live user turn",()=>{
+  const events=[];
+  const live={sendClientContent:input=>events.push(input),sendRealtimeInput:()=>assert.fail("should not re-transcribe confirmed audio")};
+  sendNamedVoiceTurn(live,Buffer.alloc(6400),"Ashi",undefined,"മീയോ, സുഖമാണോ?");
+  sendNamedVoiceTurn(live,Buffer.alloc(6400),"Ashi","പറയൂ, Ashi.");
+  assert.equal(events.length,2);
+  for(const event of events){assert.equal(event.turnComplete,true);assert.equal(event.turns[0].role,"user");}
+  assert.match(events[0].turns[0].parts[0].text,/മീയോ, സുഖമാണോ/);
+  assert.match(events[1].turns[0].parts[0].text,/പറയൂ, Ashi/);
+});
