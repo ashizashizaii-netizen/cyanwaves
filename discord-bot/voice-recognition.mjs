@@ -42,7 +42,7 @@ export function buildAddressPrompt({ allowFollowup = false, wantReply = true, di
   return [
     "Listen carefully to the entire recording. First identify whether the speaker DIRECTLY calls the assistant Miyu, then transcribe the actual spoken words verbatim in their original language. Keep Malayalam in Malayalam script. Do not guess missing words, invent a question, or insert words from these instructions or the speaker label.",
     "Accept explicit calls Miyu, Miu, Miyoo, Meeyu, മിയു, മീയു, മിയൂ, മീയൂ, മിയ്യു, മിയ്യൂ. Do not mistake another name or ordinary conversation about Miyu for someone addressing it. If unsure, output exactly NO_WAKE.",
-    "If the only clear words are the assistant's name, repeated name, or a greeting plus its name without a substantive request, output exactly WAIT: MIYU then HEARD: followed by the actual spoken words. Do NOT produce a greeting or ask how they are. Wait for a question.",
+    "If the only clear words are the assistant's name, repeated name, or a greeting plus its name without a substantive request, output exactly WAIT: MIYU then HEARD: followed by the actual spoken words. Do not generate any reply for WAIT. The bot will acknowledge the speaker by name and wait for the question.",
     "If the speaker clearly calls Miyu and asks a substantive question or makes a request, output WAKE: MIYU then HEARD: followed by the verbatim spoken words.",
     allowFollowup
       ? "This same speaker called Miyu by name immediately before this recording. You may use FOLLOWUP: MIYU then HEARD: only if this is the actual clear question/request following that call. Do not follow unrelated conversation."
@@ -59,8 +59,15 @@ export function followupAllowed(waiting, turn) {
   return !!waiting && turn.startedAt >= waiting.after && turn.startedAt <= waiting.until;
 }
 
-export function nextQuestionWindow(turn) {
-  return { after: turn.finishedAt, until: turn.finishedAt + QUESTION_WINDOW_MS };
+export function nextQuestionWindow(turn, now = turn.finishedAt) {
+  return { after: turn.finishedAt, until: Math.max(turn.finishedAt, now) + QUESTION_WINDOW_MS, wakeStartedAt: turn.startedAt };
+}
+
+// Keep the question window usable after the acknowledgement has played, but
+// never reopen a window that the speaker has already used or revoked.
+export function extendQuestionWindow(waiting, turn, now = Date.now()) {
+  if (!waiting || !turn?.ackOnly || turn.cancelled || waiting.wakeStartedAt !== turn.startedAt) return waiting;
+  return { ...waiting, until: Math.max(waiting.until, now + QUESTION_WINDOW_MS) };
 }
 
 // Serialize recognition for each speaker so a question after a bare wake
