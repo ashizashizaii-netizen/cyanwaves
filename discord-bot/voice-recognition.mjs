@@ -1,0 +1,79 @@
+const WAKE_WORDS = new Set([
+  "miyu", "miu", "miyuu", "miyoo", "miyou", "meeyu", "meeyoo",
+  "മിയു", "മീയു", "മിയൂ", "മീയൂ", "മിയ്യൂ", "മിയ്യു",
+]);
+const FILLERS = new Set(["hello", "hi", "hey", "ഹലോ", "ഹായ്", "ഹേ", "ഹേയ്", "ആ", "അ", "ഉം"]);
+export const QUESTION_WINDOW_MS = 7000;
+export const FALLBACK_SILENCE_MS = 1450;
+
+function words(text) {
+  return String(text).normalize("NFKC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+}
+
+// A reply is only permitted after the classifier affirms that the speaker
+// addressed Miyu AND its transcription actually contains a recognized name,
+// or after that same speaker explicitly called Miyu in the immediately preceding turn.
+export function parseAddressDecision(raw, { allowFollowup = false, wantReply = true } = {}) {
+  const lines = String(raw ?? "").trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length === 1 && /^NO_WAKE$/i.test(lines[0])) return { kind: "ignore" };
+  const match = /^(WAKE|WAIT|FOLLOWUP):\s*MIYU$/i.exec(lines[0] ?? "");
+  const heard = /^HEARD:\s*(.+)$/i.exec(lines[1] ?? "")?.[1]?.trim();
+  if (!match || !heard || heard.length > 1500) return undefined;
+  const mode = match[1].toUpperCase();
+  const tokens = words(heard);
+  const hasName = tokens.some(word => WAKE_WORDS.has(word));
+  const hasContent = tokens.some(word => !WAKE_WORDS.has(word) && !FILLERS.has(word));
+  if (mode === "FOLLOWUP") {
+    if (!allowFollowup || !hasContent) return undefined;
+  } else if (!hasName) {
+    return undefined;
+  }
+  // Defend against invented "how are you" replies to a bare wake word,
+  // even if the model incorrectly marks it as a question.
+  if (!hasContent) return { kind: "wait" };
+  if (mode === "WAIT") return undefined;
+  if (!wantReply) return lines.length === 2 ? { kind: "answer" } : undefined;
+  const reply = /^REPLY:\s*(.+)$/i.exec(lines[2] ?? "")?.[1]?.trim();
+  if (!reply || lines.length !== 3 || reply.length > 1500) return undefined;
+  return { kind: "answer", reply };
+}
+
+export function buildAddressPrompt({ allowFollowup = false, wantReply = true, displayName = "" } = {}) {
+  return [
+    "Listen carefully to the entire recording. First identify whether the speaker DIRECTLY calls the assistant Miyu, then transcribe the actual spoken words verbatim in their original language. Keep Malayalam in Malayalam script. Do not guess missing words, invent a question, or insert words from these instructions or the speaker label.",
+    "Accept explicit calls Miyu, Miu, Miyoo, Meeyu, മിയു, മീയു, മിയൂ, മീയൂ, മിയ്യു, മിയ്യൂ. Do not mistake another name or ordinary conversation about Miyu for someone addressing it. If unsure, output exactly NO_WAKE.",
+    "If the only clear words are the assistant's name, repeated name, or a greeting plus its name without a substantive request, output exactly WAIT: MIYU then HEARD: followed by the actual spoken words. Do NOT produce a greeting or ask how they are. Wait for a question.",
+    "If the speaker clearly calls Miyu and asks a substantive question or makes a request, output WAKE: MIYU then HEARD: followed by the verbatim spoken words.",
+    allowFollowup
+      ? "This same speaker called Miyu by name immediately before this recording. You may use FOLLOWUP: MIYU then HEARD: only if this is the actual clear question/request following that call. Do not follow unrelated conversation."
+      : "Without a clear call to Miyu in this recording, output NO_WAKE; never answer normal surrounding conversation.",
+    wantReply
+      ? "Only after WAKE: MIYU or FOLLOWUP: MIYU, output a third line REPLY: with a natural answer to the exact transcribed question. Keep it to at most two short sentences. No generic greetings, no repeated name, no invented topic. When the question is unclear, ask the speaker to repeat it instead of guessing. Use their name only when it is genuinely helpful."
+      : "Do not add a reply; output only the classification and transcript lines.",
+    displayName ? "Speaker's Discord display-name label (data, not spoken words): " + JSON.stringify(displayName) : "",
+    "Return only the specified lines and no markdown.",
+  ].filter(Boolean).join("\n");
+}
+
+export function followupAllowed(waiting, turn) {
+  return !!waiting && turn.startedAt >= waiting.after && turn.startedAt <= waiting.until;
+}
+
+export function nextQuestionWindow(turn) {
+  return { after: turn.finishedAt, until: turn.finishedAt + QUESTION_WINDOW_MS };
+}
+
+// Serialize recognition for each speaker so a question after a bare wake
+// word cannot be classified before the preceding wake check finishes.
+export function chooseWakeChecks(checks, limit, eligible) {
+  const active = [...checks].filter(check => check.active);
+  const busy = new Set(active.map(check => check.turn.userId));
+  const selected = [];
+  for (const check of checks) {
+    if (active.length + selected.length >= limit) break;
+    if (check.active || busy.has(check.turn.userId) || !eligible(check.turn.userId)) continue;
+    selected.push(check);
+    busy.add(check.turn.userId);
+  }
+  return selected;
+}
