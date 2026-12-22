@@ -32,6 +32,8 @@ const MAX_OUTPUT_BYTES = 40 * 24000 * 2;
 const FALLBACK_NOTICE = "ലൈവ് വോയ്സ് ഉപയോഗപരിധി എത്തിയിരിക്കുന്നു. ഇനി സാധാരണ AI മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_UNAVAILABLE_NOTICE = "ലൈവ് വോയ്സ് ഇപ്പോൾ ലഭ്യമല്ല. സാധാരണ Gemini മോഡൽ ഉപയോഗിച്ച് സംസാരിക്കാം.";
 const LIVE_RETRY_MS = 60_000;
+const LIVE_FIRST_REPLY_MS = 15_000;
+const LIVE_AUDIO_REPLY_MS = 45_000;
 const LIVE_QUOTA_RETRY_MS = 5 * 60_000;
 const CONTINUATION_MS = 2400;
 const VOICE_CONFIRM_MS = 160;
@@ -457,10 +459,22 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       if (part.thought || !audio?.data || !audio.mimeType?.startsWith("audio/pcm")) continue;
       const rate = Number(audio.mimeType.match(/rate=(\d+)/)?.[1] || 24000);
       if (rate !== 24000) return end(state, "Unexpected Gemini audio format.");
-      pushAudio(state, Buffer.from(audio.data, "base64"));
+      const pcm = Buffer.from(audio.data, "base64");
+      if (!pcm.length) continue;
+      if (!state.replyBytes) {
+        clearTimeout(state.responseTimer);
+        state.responseTimer = setTimeout(() => switchToFallback(state, new Error("Gemini Live audio reply stalled")), LIVE_AUDIO_REPLY_MS);
+      }
+      pushAudio(state, pcm);
       if (state.closed) return;
     }
-    if (content.turnComplete) finishAudio(state);
+    if (content.turnComplete) {
+      if (!state.replyBytes && !state.playStream) {
+        // A completed Live turn without any audible audio must not be treated as success.
+        console.warn("Miyu Gemini Live completed without audio; using fallback");
+        switchToFallback(state, new Error("Gemini Live returned no audio"));
+      } else finishAudio(state);
+    }
   }
   function isEligible(state, userId) {
     return state.consented.has(userId) &&
@@ -491,7 +505,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
     const name = fallback ? speakerName(state.voiceChannel, turn.userId) : "";
     const waiting = state.awaitingQuestion.get(turn.userId);
     const allowFollowup = followupAllowed(waiting, turn);
-    if (waiting && (allowFollowup || turn.startedAt > waiting.until)) state.awaitingQuestion.delete(turn.userId);
+    if (waiting && turn.startedAt > waiting.until) state.awaitingQuestion.delete(turn.userId);
     const task = buildAddressPrompt({ allowFollowup, wantReply: fallback, displayName: name });
     try {
       const result = await router.generate(textModels, {
@@ -512,6 +526,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
           // Log protocol errors, never the recording, transcript or model text.
           if (!(state.wakeFormatWarnUntil > Date.now())) {
             state.wakeFormatWarnUntil = Date.now() + 30_000;
+            console.warn("Miyu wake response invalid:", rawDecision ? "Unexpected recognition format" : "Empty recognition result");
             void logger.warn("Wake-word response invalid", rawDecision ? "Unexpected recognition format." : "Empty recognition result.");
           }
         }
@@ -524,6 +539,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       if (turn.startedAt < lastWake) return;
       state.lastWakeAt.set(turn.userId, turn.startedAt);
       turn.wakeConfirmed = true;
+      console.log("Miyu wake confirmed:", decision.kind === "wait" ? "name only" : "question", state.mode);
       // Discard a redundant queued acknowledgement if the same speaker has
       // already called again or completed their question.
       state.pendingTurns = state.pendingTurns.filter(queued => !(queued.ackOnly && queued.userId === turn.userId));
@@ -533,6 +549,7 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       } else {
         state.awaitingQuestion.delete(turn.userId);
         if (fallback) turn.preparedReply = decision.reply;
+        else turn.transcript = decision.transcript;
       }
       // Ordinary speech must not interrupt the bot. Only a confirmed wake word
       // from the person being answered can cancel that person's older reply.
@@ -589,8 +606,8 @@ export function installVoice(client, { apiKey, textChannelId, liveModel = "gemin
       return;
     }
     try {
-      sendNamedVoiceTurn(state.live, pcm, turn.displayName, turn.ackOnly ? turn.preparedReply : undefined);
-      state.responseTimer = setTimeout(() => switchToFallback(state, new Error("Gemini Live audio reply timed out")), 45_000);
+      state.responseTimer = setTimeout(() => switchToFallback(state, new Error("Gemini Live audio reply timed out")), LIVE_FIRST_REPLY_MS);
+      sendNamedVoiceTurn(state.live, pcm, turn.displayName, turn.ackOnly ? turn.preparedReply : undefined, turn.transcript);
     } catch (error) {
       liveError(state, error, "Miyu voice request failed:");
     }
