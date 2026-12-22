@@ -47,12 +47,12 @@ export function geminiTtsAudio(data) {
 
 export function createGeminiVoiceRouter({ apiKey, fetchImpl = fetch, now = Date.now, onUnavailable = () => {} }) {
   const cooldowns = new Map();
-  async function request(model, path, body, signal) {
+  async function request(model, path, body, signal, timeoutMs = 45_000) {
     const response = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/" + path, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       const raw = await response.text();
@@ -80,24 +80,35 @@ export function createGeminiVoiceRouter({ apiKey, fetchImpl = fetch, now = Date.
         return result;
       } catch (error) {
         if (signal?.aborted) throw error;
-        if (!isLiveQuotaError(error) && error.status !== 404) throw error;
-        const until = error.status === 404 ? now() + 5 * 60_000 : quotaRetryAt(error, now());
-        cooldowns.set(model, until);
+        const invalid = error.code === "INVALID_RESPONSE";
+        const transient = [500, 502, 503, 504].includes(error.status) || error.name === "TimeoutError" || error instanceof TypeError;
+        const unsupported = error.status === 400 && /(?:audio.{0,50}(?:not supported|unsupported)|(?:unsupported|not supported).{0,50}audio|model.{0,60}not supported)/i.test(String(error.details ?? ""));
+        if (!invalid && !transient && !unsupported && !isLiveQuotaError(error) && error.status !== 404) throw error;
+        const until = invalid ? now() + 1000 : transient ? now() + 10_000 : (error.status === 404 || unsupported) ? now() + 5 * 60_000 : quotaRetryAt(error, now());
+        // Malformed output can be specific to this clip; do not disable a model for later speech.
+        if (!invalid) cooldowns.set(model, until);
         retryAt = Math.min(retryAt, until);
         lastError = error;
-        onUnavailable(stage, model, error.status || 429);
+        onUnavailable(stage, model, error.status || (invalid ? "INVALID_RESPONSE" : transient ? "TEMPORARY_FAILURE" : 429));
       }
     }
     const error = new Error("Gemini " + stage + " models temporarily unavailable" + (lastError ? ": " + lastError.message : ""));
     error.retryAt = Number.isFinite(retryAt) ? retryAt : now() + 60_000;
-    error.status = lastError?.status ?? 429;
+    error.status = lastError?.status ?? (lastError ? undefined : 429);
+    error.code = lastError?.code;
     throw error;
   }
   return {
-    generate(models, body, signal) {
+    generate(models, body, signal, { validate, timeoutMs } = {}) {
       return route(models, "audio/text", async model => {
-        const data = await request(model, "models/" + encodeURIComponent(model) + ":generateContent", body, signal);
-        return data.candidates?.[0]?.content?.parts?.filter(part => !part.thought) ?? [];
+        const data = await request(model, "models/" + encodeURIComponent(model) + ":generateContent", body, signal, timeoutMs);
+        const parts = data.candidates?.[0]?.content?.parts?.filter(part => !part.thought) ?? [];
+        if (validate && !validate(parts)) {
+          const error = new Error("Invalid or empty model response");
+          error.code = "INVALID_RESPONSE";
+          throw error;
+        }
+        return parts;
       }, signal);
     },
     speak(models, speech, signal) {
@@ -105,7 +116,7 @@ export function createGeminiVoiceRouter({ apiKey, fetchImpl = fetch, now = Date.
         if (/^gemini-3\.8-/.test(model)) {
           const data = await request(model, "interactions", geminiTtsRequest(model, speech), signal);
           const audio = geminiTtsAudio(data);
-          if (!audio.length) throw new Error("Empty Gemini TTS response.");
+          if (!audio.length) { const error = new Error("Empty Gemini TTS response."); error.code = "INVALID_RESPONSE"; throw error; }
           return audio;
         }
         // Keep explicitly configured older TTS models compatible.
@@ -114,7 +125,7 @@ export function createGeminiVoiceRouter({ apiKey, fetchImpl = fetch, now = Date.
           generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } },
         }, signal);
         const audio = (data.candidates?.[0]?.content?.parts ?? []).map(part => part.inlineData).filter(part => part?.data && part.mimeType?.startsWith("audio/"));
-        if (!audio.length) throw new Error("Empty Gemini TTS response.");
+        if (!audio.length) { const error = new Error("Empty Gemini TTS response."); error.code = "INVALID_RESPONSE"; throw error; }
         return audio;
       }, signal);
     },
