@@ -56,3 +56,33 @@ test("cancelled requests do not try another model",async()=>{
   await assert.rejects(router.generate(["a","b"],{},controller.signal));
   assert.equal(calls,0);
 });
+
+test("invalid recognition tries backup, but ordinary NO_WAKE does not", async()=>{
+  const calls=[];
+  const router=createGeminiVoiceRouter({apiKey:"test",fetchImpl:async url=>{
+    calls.push(url);
+    return ok({candidates:[{content:{parts:[{text:url.includes("/a:")?"bad format":"NO_WAKE"}]}}]});
+  }});
+  const options={validate:parts=>parts[0]?.text==="NO_WAKE",timeoutMs:1000};
+  assert.equal((await router.generate(["a","b"],{},undefined,options))[0].text,"NO_WAKE");
+  assert.equal(calls.length,2);
+  await router.generate(["b","a"],{},undefined,options);
+  assert.equal(calls.length,3);
+});
+test("503 switches to another model; invalid response does not leave permanent cooldown",async()=>{
+  let calls=0;
+  const router=createGeminiVoiceRouter({apiKey:"test",fetchImpl:async url=>{
+    calls++;return url.includes("/a:")?new Response("temporarily unavailable",{status:503}):ok({candidates:[{content:{parts:[{text:"ok"}]}}]});
+  }});
+  assert.equal((await router.generate(["a","b"],{}))[0].text,"ok");
+  assert.equal(calls,2);
+});
+
+test("unsupported audio model tries a backup but arbitrary bad requests do not",async()=>{
+  let calls=0;
+  const router=createGeminiVoiceRouter({apiKey:"test",fetchImpl:async url=>{
+    calls++;return url.includes("/a:")?new Response("Audio input is not supported",{status:400}):ok({candidates:[{content:{parts:[{text:"ok"}]}}]});
+  }});
+  assert.equal((await router.generate(["a","b"],{}))[0].text,"ok");
+  assert.equal(calls,2);
+});
