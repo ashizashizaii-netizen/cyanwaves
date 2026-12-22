@@ -1,12 +1,13 @@
 const WAKE_WORDS = new Set([
   "miyu", "miu", "miyuu", "miyoo", "miyou", "meeyu", "meeyoo",
-  "മിയു", "മീയു", "മിയൂ", "മീയൂ", "മിയ്യൂ", "മിയ്യു", "മിയുവേ", "മീയുവേ", "മിയൂവേ", "മിയുേ", "miyuh", "miyue",
+  "miyo", "meeyo", "mio", "miyoh", "meeyoh", "miyohh", "miyow",
+  "മിയു", "മീയു", "മിയൂ", "മീയൂ", "മിയോ", "മീയോ", "മിയൊ", "മീയൊ", "മിയോവേ", "മീയോവേ", "മിയ്യൂ", "മിയ്യു", "മിയുവേ", "മീയുവേ", "മിയൂവേ", "മിയുേ", "miyuh", "miyue",
 ]);
 const FILLERS = new Set(["hello", "hi", "hey", "ഹലോ", "ഹായ്", "ഹേ", "ഹേയ്", "ആ", "അ", "ഉം"]);
 export const QUESTION_WINDOW_MS = 12000;
 export const FALLBACK_SILENCE_MS = 2200;
 
-const SPLIT_WAKE_NAMES = new Set(["mi yu", "mee yu", "mi yoo", "mee yoo", "mi you", "mee you", "മീ യു", "മി യു", "മീ യൂ", "മി യൂ"]);
+const SPLIT_WAKE_NAMES = new Set(["mi yu", "mee yu", "mi yoo", "mee yoo", "mi you", "mee you", "മീ യു", "മി യു", "മീ യൂ", "മി യൂ", "mi yo", "mee yo", "me yo", "mi oh", "mee oh", "മി യോ", "മീ യോ", "മി യൊ", "മീ യൊ"]);
 
 function words(text) {
   return String(text).normalize("NFKC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
@@ -45,19 +46,18 @@ export function parseAddressDecision(raw, { allowFollowup = false, wantReply = t
   // even if the model incorrectly marks it as a question.
   if (!hasContent) return { kind: "wait" };
   if (!wantReply) return { kind: "answer", transcript: heard };
-  if (mode === "WAIT") return undefined;
   const firstReply = /^REPLY:\s*(.*)$/i.exec(lines[replyIndex] ?? "")?.[1]?.trim();
   const reply = firstReply !== undefined && [firstReply, ...lines.slice(replyIndex + 1)].join(" ").trim();
-  if (!reply || reply.length > 1500) return undefined;
-  return { kind: "answer", reply };
+  // A missing/overlong generated reply must not discard a verified question.
+  return reply && reply.length <= 1500 ? { kind: "answer", reply, transcript: heard } : { kind: "answer", transcript: heard };
 }
 
 export function buildAddressPrompt({ allowFollowup = false, wantReply = true, displayName = "" } = {}) {
   return [
     "Listen carefully to the entire recording. First identify whether the speaker DIRECTLY calls the assistant Miyu, then transcribe the actual spoken words verbatim in their original language. Keep Malayalam in Malayalam script. Do not guess missing words, invent a question, or insert words from these instructions or the speaker label.",
-    "Accept explicit calls Miyu, Miu, Miyoo, Meeyu, Mi Yu, Mee Yu, Mi Yoo, Mee Yoo, മിയു, മീയു, മിയൂ, മീയൂ, മിയ്യു, മിയ്യൂ, മീ യു, മി യു, മീ യൂ, മി യൂ, മിയുവേ, മീയുവേ, മിയൂവേ, Miyuh, Miyue. Do not mistake another name or ordinary conversation about Miyu for someone addressing it. If unsure, output exactly NO_WAKE.",
+    "Accept a clear direct call even with Malayalam/English pronunciation, repeated names, or code-switching. Recognized spellings: " + [...WAKE_WORDS, ...SPLIT_WAKE_NAMES].join(", ") + ". In particular, Miyo / Meeyo / മിയോ / മീയോ are the same assistant name. You may normalize a clearly heard invocation to Miyu, but never insert a name that was not actually spoken. Do not mistake another name or ordinary conversation about Miyu for someone addressing it. If unsure whether the speaker called Miyu, output exactly NO_WAKE.",
     "If the only clear words are the assistant's name, repeated name, or a greeting plus its name without a substantive request, output exactly WAIT: MIYU then HEARD: followed by the actual spoken words. Do not generate any reply for WAIT. The bot will acknowledge the speaker by name and wait for the question.",
-    "If the speaker clearly calls Miyu and asks a substantive question or makes a request, output WAKE: MIYU then HEARD: followed by the verbatim spoken words.",
+    "If the speaker clearly calls Miyu and asks a substantive question or makes a request, output WAKE: MIYU then HEARD: followed by the spoken words. A name followed by Malayalam or English words in the same recording is one turn; never discard the question. If the call is clear but the following question is unintelligible, use WAIT so the bot can acknowledge the call.",
     allowFollowup
       ? "This same speaker called Miyu by name immediately before this recording. You may use FOLLOWUP: MIYU then HEARD: only if this is the actual clear question/request following that call. Do not follow unrelated conversation."
       : "Without a clear call to Miyu in this recording, output NO_WAKE; never answer normal surrounding conversation.",
