@@ -21,10 +21,11 @@ export function createOpusPacketReader(decoder, onInvalidPacket = () => {}) {
         return Buffer.alloc(SILENCE_BYTES);
       }
     },
+    get stats() { return { total, invalid, longestGap }; },
     get usable() {
       // Avoid guessing from extensively damaged audio. Occasional isolated
       // corrupt packets are fine; long gaps or substantial loss are not.
-      return total > invalid && longestGap < 5 && (invalid <= 3 || invalid * 5 <= total);
+      return total - invalid >= 2 && longestGap <= 15 && (invalid <= 3 || invalid * 4 <= total);
     },
   };
 }
