@@ -1,10 +1,13 @@
 const WAKE_WORDS = new Set([
   "miyu", "miu", "miyuu", "miyoo", "miyou", "meeyu", "meeyoo",
   "മിയു", "മീയു", "മിയൂ", "മീയൂ", "മിയ്യൂ", "മിയ്യു",
+  "മിയൊ", "മീയോ", "മിയൊൂ", "മിയൂൂ",
 ]);
 const FILLERS = new Set(["hello", "hi", "hey", "ഹലോ", "ഹായ്", "ഹേ", "ഹേയ്", "ആ", "അ", "ഉം"]);
 export const QUESTION_WINDOW_MS = 7000;
 export const FALLBACK_SILENCE_MS = 1450;
+
+const SPLIT_WAKE_NAMES = new Set(["mi yu", "mee yu", "mi yoo", "mee yoo", "mi you", "mee you", "മീ യു", "മി യു", "മീ യൂ", "മി യൂ"]);
 
 function words(text) {
   return String(text).normalize("NFKC").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
@@ -21,8 +24,17 @@ export function parseAddressDecision(raw, { allowFollowup = false, wantReply = t
   if (!match || !heard || heard.length > 1500) return undefined;
   const mode = match[1].toUpperCase();
   const tokens = words(heard);
-  const hasName = tokens.some(word => WAKE_WORDS.has(word));
-  const hasContent = tokens.some(word => !WAKE_WORDS.has(word) && !FILLERS.has(word));
+  const consumed = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    if (WAKE_WORDS.has(tokens[i])) { consumed.add(i); continue; }
+    if (i + 1 < tokens.length && SPLIT_WAKE_NAMES.has(tokens[i] + " " + tokens[i + 1])) {
+      consumed.add(i);
+      consumed.add(i + 1);
+      i++;
+    }
+  }
+  const hasName = consumed.size > 0;
+  const hasContent = tokens.some((word, i) => !consumed.has(i) && !FILLERS.has(word));
   if (mode === "FOLLOWUP") {
     if (!allowFollowup || !hasContent) return undefined;
   } else if (!hasName) {
@@ -41,7 +53,7 @@ export function parseAddressDecision(raw, { allowFollowup = false, wantReply = t
 export function buildAddressPrompt({ allowFollowup = false, wantReply = true, displayName = "" } = {}) {
   return [
     "Listen carefully to the entire recording. First identify whether the speaker DIRECTLY calls the assistant Miyu, then transcribe the actual spoken words verbatim in their original language. Keep Malayalam in Malayalam script. Do not guess missing words, invent a question, or insert words from these instructions or the speaker label.",
-    "Accept explicit calls Miyu, Miu, Miyoo, Meeyu, മിയു, മീയു, മിയൂ, മീയൂ, മിയ്യു, മിയ്യൂ. Do not mistake another name or ordinary conversation about Miyu for someone addressing it. If unsure, output exactly NO_WAKE.",
+    "Accept explicit calls Miyu, Miu, Miyoo, Meeyu, Mi Yu, Mee Yu, Mi Yoo, Mee Yoo, മിയു, മീയു, മിയൂ, മീയൂ, മിയ്യു, മിയ്യൂ, മീ യു, മി യു, മീ യൂ, മി യൂ. Do not mistake another name or ordinary conversation about Miyu for someone addressing it. If unsure, output exactly NO_WAKE.",
     "If the only clear words are the assistant's name, repeated name, or a greeting plus its name without a substantive request, output exactly WAIT: MIYU then HEARD: followed by the actual spoken words. Do not generate any reply for WAIT. The bot will acknowledge the speaker by name and wait for the question.",
     "If the speaker clearly calls Miyu and asks a substantive question or makes a request, output WAKE: MIYU then HEARD: followed by the verbatim spoken words.",
     allowFollowup
