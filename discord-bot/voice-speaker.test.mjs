@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speakerName, speakerContext, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
+import { speakerName, speakerContext, wakeAcknowledgement, sendNamedVoiceTurn, canReply, revokeSpeaker } from "./voice-speaker.mjs";
 
 const guild = {voiceStates:{cache:new Map([
   ["a", {member:{displayName:"Adish",user:{username:"adish1"}}}],
@@ -57,4 +57,20 @@ test("muting the only listener clears input without closing the session", () => 
   state.consented.add("a");
   state.lastInput={userId:"a"};
   assert.equal(canReply(state,state.lastInput),true);
+});
+
+test("wake acknowledgement names the actual invoking member, never a fixed name", () => {
+  const members = {voiceStates:{cache:new Map([
+    ["a",{member:{displayName:"Adish"}}], ["b",{member:{displayName:"Ashi"}}],
+    ["c",{member:{displayName:"Cyber"}}],
+  ])}};
+  assert.equal(wakeAcknowledgement(speakerName({guild:members},"a")), "പറയൂ, Adish.");
+  assert.equal(wakeAcknowledgement(speakerName({guild:members},"b")), "പറയൂ, Ashi.");
+  assert.equal(wakeAcknowledgement(speakerName({guild:members},"c")), "പറയൂ, Cyber.");
+  assert.equal(wakeAcknowledgement(speakerName({guild:members},"unknown")), "പറയൂ.");
+  const messages=[];
+  sendNamedVoiceTurn({sendRealtimeInput:message=>messages.push(message)},Buffer.alloc(3200),"Cyber",wakeAcknowledgement("Cyber"));
+  assert.match(messages[1].text,/പറയൂ, Cyber\./);
+  assert.match(messages[1].text,/ONLY this exact Malayalam acknowledgement/);
+  assert.doesNotMatch(messages[1].text,/Ashi/);
 });
