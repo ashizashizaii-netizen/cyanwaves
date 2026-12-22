@@ -1,0 +1,2 @@
+# Runtime private voice-audit transcripts — never commit them
+.miyu-audit/
