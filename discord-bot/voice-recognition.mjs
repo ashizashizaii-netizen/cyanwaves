@@ -1,7 +1,6 @@
 const WAKE_WORDS = new Set([
   "miyu", "miu", "miyuu", "miyoo", "miyou", "meeyu", "meeyoo",
   "മിയു", "മീയു", "മിയൂ", "മീയൂ", "മിയ്യൂ", "മിയ്യു",
-  "മിയൊ", "മീയോ", "മിയൊൂ", "മിയൂൂ",
 ]);
 const FILLERS = new Set(["hello", "hi", "hey", "ഹലോ", "ഹായ്", "ഹേ", "ഹേയ്", "ആ", "അ", "ഉം"]);
 export const QUESTION_WINDOW_MS = 7000;
