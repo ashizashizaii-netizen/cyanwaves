@@ -74,3 +74,12 @@ test("wake acknowledgement names the actual invoking member, never a fixed name"
   assert.match(messages[1].text,/ONLY this exact Malayalam acknowledgement/);
   assert.doesNotMatch(messages[1].text,/Ashi/);
 });
+
+test("Live is given the already confirmed question and does not require another wake", () => {
+  const messages=[];
+  sendNamedVoiceTurn({sendRealtimeInput:message=>messages.push(message)}, Buffer.alloc(3200), "Ashi", undefined, "മിയു, സുഖമാണോ?");
+  assert.match(messages[1].text,/already confirmed/);
+  assert.match(messages[1].text,/മിയു, സുഖമാണോ/);
+  assert.match(messages[1].text,/do not wait for the wake word again/);
+  assert.equal(messages.filter(m=>m.audio).length,1);
+});
