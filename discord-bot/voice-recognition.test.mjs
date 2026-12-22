@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parseAddressDecision, buildAddressPrompt, followupAllowed, nextQuestionWindow, extendQuestionWindow, chooseWakeChecks, FALLBACK_SILENCE_MS} from "./voice-recognition.mjs";
+import {parseAddressDecision, buildAddressPrompt, followupAllowed, nextQuestionWindow, extendQuestionWindow, chooseWakeChecks, FALLBACK_SILENCE_MS, QUESTION_WINDOW_MS} from "./voice-recognition.mjs";
 
 test("ordinary conversation and invented wake decisions do not trigger a reply",()=>{
   assert.deepEqual(parseAddressDecision("NO_WAKE"), {kind:"ignore"});
@@ -16,12 +16,12 @@ test("a bare name or greeting never produces a repetitive reply",()=>{
 test("explicit Malayalam and English wake-word questions and grounded replies pass",()=>{
   assert.deepEqual(parseAddressDecision("WAKE: MIYU\nHEARD: മിയു, കേരളത്തിന്റെ തലസ്ഥാനം ഏതാണ്?\nREPLY: തിരുവനന്തപുരം."),{kind:"answer",reply:"തിരുവനന്തപുരം."});
   assert.deepEqual(parseAddressDecision("WAKE: MIYU\nHEARD: Hey Miyu, what is 2 plus 2?\nREPLY: 4."),{kind:"answer",reply:"4."});
-  assert.deepEqual(parseAddressDecision("WAKE: MIYU\nHEARD: മിയു, എങ്ങനെയുണ്ട്?",{wantReply:false}),{kind:"answer"});
+  assert.deepEqual(parseAddressDecision("WAKE: MIYU\nHEARD: മിയു, എങ്ങനെയുണ്ട്?",{wantReply:false}),{kind:"answer",transcript:"മിയു, എങ്ങനെയുണ്ട്?"});
 });
 test("the next question window is bounded and cannot open without a recognized name",()=>{
   const window = nextQuestionWindow({finishedAt:1000});
   assert.equal(followupAllowed(window,{startedAt:1200}),true);
-  assert.equal(followupAllowed(window,{startedAt:8001}),false);
+  assert.equal(followupAllowed(window,{startedAt:1000+QUESTION_WINDOW_MS+1}),false);
   assert.equal(followupAllowed(window,{startedAt:999}),false);
   assert.equal(followupAllowed(undefined,{startedAt:1200}),false);
   const raw="FOLLOWUP: MIYU\nHEARD: കേരളത്തിന്റെ തലസ്ഥാനം ഏതാണ്?\nREPLY: തിരുവനന്തപുരം.";
@@ -43,13 +43,22 @@ test("prompt explicitly requires the actual heard question and an invocation",()
   assert.ok(FALLBACK_SILENCE_MS>700);
 });
 
-test("the same speaker has 7 seconds after the acknowledgement ends, without reopening a consumed window", () => {
+test("the same speaker has the configured time after the acknowledgement ends, without reopening a consumed window", () => {
   const turn = {startedAt:1000, finishedAt:1500, ackOnly:true};
   const waiting = nextQuestionWindow(turn, 2000);
-  assert.equal(waiting.until,9000);
+  assert.equal(waiting.until,2000+QUESTION_WINDOW_MS);
   const extended = extendQuestionWindow(waiting,turn,10000);
-  assert.equal(extended.until,17000);
+  assert.equal(extended.until,10000+QUESTION_WINDOW_MS);
   assert.equal(extendQuestionWindow(undefined,turn,10000),undefined);
   assert.deepEqual(extendQuestionWindow(waiting,{...turn,cancelled:true},10000),waiting);
   assert.deepEqual(extendQuestionWindow(waiting,{...turn,startedAt:999},10000),waiting);
+});
+
+test("Live recognizes spaced wake variants and vocatives and preserves the question", () => {
+  assert.deepEqual(parseAddressDecision("WAIT: MIYU\nHEARD: മീ യു"),{kind:"wait"});
+  assert.deepEqual(parseAddressDecision("WAKE: MIYU\nHEARD: മിയുവേ, എവിടെയാണ്? ",{wantReply:false}),{kind:"answer",transcript:"മിയുവേ, എവിടെയാണ്?"});
+  assert.deepEqual(parseAddressDecision("WAIT: MIYU\nHEARD: Miyu, what time is it?",{wantReply:false}),{kind:"answer",transcript:"Miyu, what time is it?"});
+  assert.deepEqual(parseAddressDecision("```text\nWAKE: MIYU\nHEARD: Mi Yu,\nwhat is your name?\n```",{wantReply:false}),{kind:"answer",transcript:"Mi Yu, what is your name?"});
+  assert.equal(parseAddressDecision("WAKE: MIYU\nHEARD: What time is it?",{wantReply:false}),undefined);
+  assert.equal(parseAddressDecision("FOLLOWUP: MIYU\nHEARD: What time is it?",{wantReply:false}),undefined);
 });
